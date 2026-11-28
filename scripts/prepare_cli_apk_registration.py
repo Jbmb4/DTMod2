@@ -74,40 +74,18 @@ def ensure_fcm_tables(db: sqlite3.Connection) -> None:
     )
 
 
-def create_key(panel_dir: Path, requested_user_id: str | None = None) -> None:
+def create_key(panel_dir: Path) -> None:
     db_path = database_path(panel_dir)
     key = secrets.token_urlsafe(32)
     key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
     with sqlite3.connect(db_path, timeout=30) as db:
         db.execute("PRAGMA foreign_keys = ON")
         ensure_fcm_tables(db)
-        users = db.execute(
-            "SELECT id, username FROM users ORDER BY is_admin DESC, username COLLATE NOCASE, id"
-        ).fetchall()
-        if not users:
+        user = db.execute(
+            "SELECT id FROM users ORDER BY is_admin DESC, created_at ASC, id ASC LIMIT 1"
+        ).fetchone()
+        if not user:
             raise RuntimeError("Não há usuário cadastrado no banco do painel.")
-        if requested_user_id:
-            user = next((row for row in users if str(row[0]) == requested_user_id), None)
-            if user is None:
-                raise RuntimeError(f"O ID de conta informado não existe: {requested_user_id}")
-        elif len(users) == 1:
-            user = users[0]
-        else:
-            print("Contas disponíveis para gerar o APK:", file=sys.stderr)
-            for user_id, username in users:
-                print(f"  {username}  [{user_id}]", file=sys.stderr)
-            try:
-                with open("/dev/tty", "r", encoding="utf-8") as tty:
-                    print("Digite o nome da conta ou o ID exatamente como mostrado: ", end="", file=sys.stderr, flush=True)
-                    selection = tty.readline().strip()
-            except OSError as error:
-                raise RuntimeError("Selecione uma conta passando seu user_id ao comando create.") from error
-            user = next(
-                (row for row in users if str(row[0]) == selection or str(row[1]).casefold() == selection.casefold()),
-                None,
-            )
-            if user is None:
-                raise RuntimeError("Conta não encontrada; nenhum APK/chave foi criado.")
         user_id = str(user[0])
         db.execute(
             'INSERT INTO "device_registration_keys" ("id", "key_hash", "user_id") VALUES (?, ?, ?)',
@@ -128,13 +106,13 @@ def revoke_key(panel_dir: Path) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) not in {3, 4} or sys.argv[2] not in {"create", "revoke"} or (sys.argv[2] == "revoke" and len(sys.argv) != 3):
-        print("Uso: prepare_cli_apk_registration.py <diretorio-painel> <create [user_id]|revoke>", file=sys.stderr)
+    if len(sys.argv) != 3 or sys.argv[2] not in {"create", "revoke"}:
+        print("Uso: prepare_cli_apk_registration.py <diretorio-painel> <create|revoke>", file=sys.stderr)
         return 2
     panel_dir = Path(sys.argv[1]).resolve()
     try:
         if sys.argv[2] == "create":
-            create_key(panel_dir, sys.argv[3] if len(sys.argv) == 4 else None)
+            create_key(panel_dir)
         else:
             revoke_key(panel_dir)
     except (OSError, RuntimeError, sqlite3.Error) as error:

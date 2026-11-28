@@ -204,7 +204,7 @@ while true; do
                     continue
                 fi
                 # A geração via menuop também precisa registrar a chave FCM
-                # na conta escolhida e repassá-la ao gerador em variável de ambiente.
+                # por conta e repassá-la ao gerador em uma variável de ambiente.
                 OUTPUT_APK="${HOME%/}/dtmod-custom.apk"
                 APK_SRC=""
                 REGISTRATION_DATA=""
@@ -217,7 +217,7 @@ while true; do
                         echo -e "${RED}Não foi possível preparar o registro FCM no banco do painel.${NC}"
                     else
                         echo -e "${YELLOW}Iniciando geracao do APK para: $domain${NC}"
-                        echo -e "${CYAN}user_id da conta selecionada: $USER_ID${NC}"
+                        echo -e "${CYAN}user_id aplicado automaticamente: $USER_ID${NC}"
                         # A chave segue apenas no ambiente do gerador; stdin fica
                         # fechado para impedir que ferramentas filhas a leiam.
                         export DTUNNEL_FCM_REGISTRATION_KEY="$REGISTRATION_KEY"
