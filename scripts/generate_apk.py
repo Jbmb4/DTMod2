@@ -148,6 +148,40 @@ def update_user_id(work_dir: Path, user_id: str) -> None:
         user_id_file.parent.mkdir(parents=True, exist_ok=True)
     user_id_file.write_text(user_id + "\n", encoding="utf-8")
 
+def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
+    """Route the protected CDN_UPDATE event through the panel's REST endpoint."""
+    callsite = work_dir / "smali" / "bc" / "d.smali"
+    if not callsite.is_file():
+        raise RuntimeError("A APK base não contém o fluxo esperado de atualização de CDN.")
+
+    source = callsite.read_text(encoding="utf-8")
+    grpc_call = "invoke-virtual {v3, v14}, Le5/b;->j(Ljava/lang/String;)Ljava/util/ArrayList;"
+    rest_call = "invoke-static {v14}, Lcom/dtunnel/cdn/PanelCdnFetcher;->fetch(Ljava/lang/String;)Ljava/util/ArrayList;"
+    if source.count(grpc_call) != 1:
+        raise RuntimeError("Não foi possível localizar exclusivamente a chamada gRPC de CDN na APK base.")
+    callsite.write_text(source.replace(grpc_call, rest_call, 1), encoding="utf-8")
+
+    dex_numbers = [
+        int(match.group(1))
+        for path in work_dir.glob("smali_classes*")
+        if (match := re.fullmatch(r"smali_classes(\d+)", path.name))
+    ]
+    helper_dex = max(8, max(dex_numbers, default=1) + 1)
+    helper_dir = work_dir / f"smali_classes{helper_dex}" / "com" / "dtunnel" / "cdn"
+    helper_dir.mkdir(parents=True, exist_ok=True)
+
+    template_path = SCRIPT_DIR / "cdn-smali" / "PanelCdnFetcher.smali.template"
+    if not template_path.is_file():
+        raise FileNotFoundError(f"Modelo de busca CDN não encontrado: {template_path}")
+    panel_url = f"https://{domain}/api/dtunnelmod/update"
+    escaped_url = json.dumps(panel_url, ensure_ascii=True)[1:-1]
+    helper_source = template_path.read_text(encoding="utf-8").replace("__PANEL_UPDATE_URL__", escaped_url)
+    if "__PANEL_UPDATE_URL__" in helper_source:
+        raise RuntimeError("Não foi possível inserir a URL do painel no cliente CDN.")
+    (helper_dir / "PanelCdnFetcher.smali").write_text(helper_source, encoding="utf-8")
+    print("Busca remota de CDN do APK vinculada à API REST do painel.")
+
+
 def install_fcm_registration(work_dir: Path, domain: str, registration_key: str) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", registration_key):
         raise ValueError("Chave de registro do APK inválida.")
@@ -593,6 +627,7 @@ def generate_apk(args: argparse.Namespace) -> Path:
 
         replace_domains(work_dir, args.domain)
         update_user_id(work_dir, args.user_id)
+        install_panel_cdn_fetcher(work_dir, args.domain)
         install_fcm_registration(work_dir, args.domain, registration_key)
         update_dtunnelmod_json(work_dir, args.domain)
         

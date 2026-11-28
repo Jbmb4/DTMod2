@@ -1,0 +1,93 @@
+.class public final Lcom/dtunnel/cdn/PanelCdnFetcher;
+.super Ljava/lang/Object;
+
+.method public static fetch(Ljava/lang/String;)Ljava/util/ArrayList;
+    .locals 10
+
+    new-instance v0, Ljava/util/ArrayList;
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+
+    :try_start_0
+    new-instance v1, Ljava/net/URL;
+    const-string v2, "__PANEL_UPDATE_URL__"
+    invoke-direct {v1, v2}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
+    invoke-virtual {v1}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;
+    move-result-object v1
+    check-cast v1, Ljava/net/HttpURLConnection;
+
+    const-string v2, "GET"
+    invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setRequestMethod(Ljava/lang/String;)V
+    const/16 v2, 0x2710
+    invoke-virtual {v1, v2}, Ljava/net/URLConnection;->setConnectTimeout(I)V
+    invoke-virtual {v1, v2}, Ljava/net/URLConnection;->setReadTimeout(I)V
+
+    const-string v2, "token"
+    invoke-virtual {v1, v2, p0}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+    const-string v2, "update"
+    const-string v3, "cdn"
+    invoke-virtual {v1, v2, v3}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-virtual {v1}, Ljava/net/HttpURLConnection;->getResponseCode()I
+    move-result v2
+    const/16 v3, 0xc8
+    if-ne v2, v3, :cond_empty
+
+    invoke-virtual {v1}, Ljava/net/HttpURLConnection;->getInputStream()Ljava/io/InputStream;
+    move-result-object v2
+    new-instance v3, Ljava/io/InputStreamReader;
+    invoke-direct {v3, v2}, Ljava/io/InputStreamReader;-><init>(Ljava/io/InputStream;)V
+    new-instance v4, Ljava/io/BufferedReader;
+    invoke-direct {v4, v3}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
+    new-instance v5, Ljava/lang/StringBuilder;
+    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
+
+    :loop_read
+    invoke-virtual {v4}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
+    move-result-object v6
+    if-eqz v6, :read_done
+    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v5
+    goto :loop_read
+
+    :read_done
+    invoke-virtual {v4}, Ljava/io/BufferedReader;->close()V
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v2
+    new-instance v3, Lorg/json/JSONObject;
+    invoke-direct {v3, v2}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    const-string v2, "data"
+    invoke-virtual {v3, v2}, Lorg/json/JSONObject;->getJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
+    move-result-object v3
+    const/4 v4, 0x0
+
+    :loop_cdn
+    invoke-virtual {v3}, Lorg/json/JSONArray;->length()I
+    move-result v5
+    if-ge v4, v5, :cond_empty
+    invoke-virtual {v3, v4}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
+    move-result-object v5
+    const-string v6, "url"
+    const-string v7, ""
+    invoke-virtual {v5, v6, v7}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v5
+    invoke-virtual {v5}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v5
+    invoke-virtual {v5}, Ljava/lang/String;->length()I
+    move-result v6
+    if-lez v6, :next_cdn
+    invoke-virtual {v0, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+
+    :next_cdn
+    add-int/lit8 v4, v4, 0x1
+    goto :loop_cdn
+
+    :cond_empty
+    invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+    return-object v0
+
+    :catch_0
+    move-exception v1
+    return-object v0
+.end method
