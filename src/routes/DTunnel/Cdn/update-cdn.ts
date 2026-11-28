@@ -3,6 +3,7 @@ import { cdnSchema } from './zod-schema';
 import prisma from '../../../config/prisma-client';
 import SafeCallback from '../../../utils/safe-callback';
 import Authentication from '../../../middlewares/authentication';
+import { notifyCdnUpdate } from '../../../utils/notify-cdn-update';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 
 const paramsSchema = z.object({
@@ -36,6 +37,7 @@ export default {
       throw new Error('Não foi possível editar essa CDN');
     }
 
+    await notifyCdnUpdate(req.user.id, req.log);
     reply.send({ status: 200 });
   },
 } as RouteOptions;

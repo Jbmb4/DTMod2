@@ -11,6 +11,11 @@ export type PushNotificationInput = {
   imageUrl?: string;
 };
 
+export type PushDataMessageInput = {
+  token: string;
+  data: Record<string, string>;
+};
+
 type ServiceAccount = {
   project_id: string;
   client_email: string;
@@ -156,6 +161,39 @@ export async function sendFirebaseNotification(input: PushNotificationInput): Pr
   if (!response.ok || !result.name) {
     const details = result.error?.message;
     throw new Error(details || `O FCM não aceitou a mensagem (HTTP ${response.status}).`);
+  }
+
+  return result.name;
+}
+
+export async function sendFirebaseDataMessage(input: PushDataMessageInput): Promise<string> {
+  const account = readServiceAccount();
+  const accessToken = await getAccessToken(account);
+  const response = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
+    {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: {
+          token: input.token,
+          data: input.data,
+          android: { priority: 'HIGH' },
+        },
+      }),
+    }
+  );
+  const result = (await response.json().catch(() => ({}))) as {
+    name?: string;
+    error?: { message?: string };
+  };
+
+  if (!response.ok || !result.name) {
+    const details = result.error?.message;
+    throw new Error(details || `O FCM não aceitou a mensagem de atualização (HTTP ${response.status}).`);
   }
 
   return result.name;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import prisma from '../../../config/prisma-client';
 import SafeCallback from '../../../utils/safe-callback';
 import Authentication from '../../../middlewares/authentication';
+import { notifyCdnUpdate } from '../../../utils/notify-cdn-update';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 
 const paramsSchema = z.object({
@@ -29,6 +30,7 @@ export default {
       throw new Error('Não foi possível deletar CDN');
     }
 
+    await notifyCdnUpdate(req.user.id, req.log);
     reply.status(204).send();
   },
 } as RouteOptions;
