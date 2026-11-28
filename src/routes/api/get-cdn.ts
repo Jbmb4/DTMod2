@@ -9,9 +9,18 @@ export default async function GetCdn(user_id: string) {
         status: 'ACTIVE',
       },
       select: {
+        id: true,
+        name: true,
         url: true,
       },
     })
   );
-  return cdn ? cdn.map(({ url }) => url) : [];
+
+  // The APK's ConfigService.getCdns response is a protobuf message with a
+  // repeated `data` field. Each entry contains id, name and url; returning a
+  // bare string array makes the client decode an empty CDN list, so payload
+  // markers such as [cdn], [cdn_rotate] and [cdn_random] cannot be resolved.
+  return {
+    data: cdn ?? [],
+  };
 }
