@@ -43,7 +43,34 @@ class CdnApkPipelineTest(unittest.TestCase):
             self.assertIn('getJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;', helper_source)
             self.assertIn('getJSONObject(I)Lorg/json/JSONObject;', helper_source)
             self.assertIn('const-string v6, "url"', helper_source)
+            self.assertIn('.field public static volatile success:Z', helper_source)
+            sync_source = (helper.parent / "PanelCdnSync.smali").read_text(encoding="utf-8")
+            self.assertIn('PanelCdnFetcher;->fetch(Ljava/lang/String;)Ljava/util/ArrayList;', sync_source)
+            self.assertIn('PanelCdnFetcher;->success:Z', sync_source)
+            self.assertIn('Le5/c;->c(Ljava/util/ArrayList;)V', sync_source)
+            self.assertIn('Le4/g;->G:Le4/g;', sync_source)
+            lifecycle_source = (helper.parent / "PanelCdnLifecycle.smali").read_text(encoding="utf-8")
+            self.assertIn('onActivityResumed(Landroid/app/Activity;)V', lifecycle_source)
+            provider_source = (helper.parent / "PanelCdnInitProvider.smali").read_text(encoding="utf-8")
+            self.assertIn('registerActivityLifecycleCallbacks', provider_source)
             self.assertNotIn("__PANEL_UPDATE_URL__", helper_source)
+
+    def test_registers_sync_provider_in_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            work_dir = Path(temporary)
+            manifest = work_dir / "AndroidManifest.xml"
+            manifest.write_text(
+                '<manifest package="com.example.app"><application></application></manifest>\n',
+                encoding="utf-8",
+            )
+
+            GENERATOR.install_in_app_message_provider(work_dir)
+
+            patched = manifest.read_text(encoding="utf-8")
+            self.assertIn('android:name="com.dtunnel.cdn.PanelCdnInitProvider"', patched)
+            self.assertIn('android:authorities="com.example.app.dtmod-cdn-sync"', patched)
+            self.assertIn('android:exported="false"', patched)
+            self.assertIn('android:name="com.dtunnel.inapp.InAppMessageProvider"', patched)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,52 @@
+.class public final Lcom/dtunnel/cdn/PanelCdnInitProvider;
+.super Landroid/content/ContentProvider;
+
+.method public onCreate()Z
+    .locals 3
+    invoke-virtual {p0}, Landroid/content/ContentProvider;->getContext()Landroid/content/Context;
+    move-result-object v0
+    if-eqz v0, :not_ready
+    invoke-virtual {v0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+    move-result-object v1
+    instance-of v2, v1, Landroid/app/Application;
+    if-eqz v2, :not_ready
+    check-cast v1, Landroid/app/Application;
+    new-instance v2, Lcom/dtunnel/cdn/PanelCdnLifecycle;
+    invoke-direct {v2, v1}, Lcom/dtunnel/cdn/PanelCdnLifecycle;-><init>(Landroid/content/Context;)V
+    invoke-virtual {v1, v2}, Landroid/app/Application;->registerActivityLifecycleCallbacks(Landroid/app/Application$ActivityLifecycleCallbacks;)V
+    const/4 v0, 0x1
+    return v0
+    :not_ready
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
+    .locals 1
+    const/4 v0, 0x0
+    return-object v0
+.end method
+
+.method public getType(Landroid/net/Uri;)Ljava/lang/String;
+    .locals 1
+    const/4 v0, 0x0
+    return-object v0
+.end method
+
+.method public insert(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;
+    .locals 1
+    const/4 v0, 0x0
+    return-object v0
+.end method
+
+.method public delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I
+    .locals 1
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public update(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I
+    .locals 1
+    const/4 v0, 0x0
+    return v0
+.end method

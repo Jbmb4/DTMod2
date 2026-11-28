@@ -1,11 +1,15 @@
 .class public final Lcom/dtunnel/cdn/PanelCdnFetcher;
 .super Ljava/lang/Object;
 
+.field public static volatile success:Z
+
 .method public static fetch(Ljava/lang/String;)Ljava/util/ArrayList;
     .locals 10
 
     new-instance v0, Ljava/util/ArrayList;
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+    const/4 v1, 0x0
+    sput-boolean v1, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z
 
     :try_start_0
     new-instance v1, Ljava/net/URL;
@@ -58,6 +62,8 @@
     const-string v2, "data"
     invoke-virtual {v3, v2}, Lorg/json/JSONObject;->getJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
     move-result-object v3
+    const/4 v5, 0x1
+    sput-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z
     const/4 v4, 0x0
 
     :loop_cdn

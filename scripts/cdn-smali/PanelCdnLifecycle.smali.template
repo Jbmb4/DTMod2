@@ -1,0 +1,49 @@
+.class public final Lcom/dtunnel/cdn/PanelCdnLifecycle;
+.super Ljava/lang/Object;
+.implements Landroid/app/Application$ActivityLifecycleCallbacks;
+
+.field private final context:Landroid/content/Context;
+
+.method public constructor <init>(Landroid/content/Context;)V
+    .locals 0
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    iput-object p1, p0, Lcom/dtunnel/cdn/PanelCdnLifecycle;->context:Landroid/content/Context;
+    return-void
+.end method
+
+.method public onActivityCreated(Landroid/app/Activity;Landroid/os/Bundle;)V
+    .locals 0
+    return-void
+.end method
+
+.method public onActivityStarted(Landroid/app/Activity;)V
+    .locals 0
+    return-void
+.end method
+
+.method public onActivityResumed(Landroid/app/Activity;)V
+    .locals 1
+    iget-object v0, p0, Lcom/dtunnel/cdn/PanelCdnLifecycle;->context:Landroid/content/Context;
+    invoke-static {v0}, Lcom/dtunnel/cdn/PanelCdnSync;->start(Landroid/content/Context;)V
+    return-void
+.end method
+
+.method public onActivityPaused(Landroid/app/Activity;)V
+    .locals 0
+    return-void
+.end method
+
+.method public onActivityStopped(Landroid/app/Activity;)V
+    .locals 0
+    return-void
+.end method
+
+.method public onActivitySaveInstanceState(Landroid/app/Activity;Landroid/os/Bundle;)V
+    .locals 0
+    return-void
+.end method
+
+.method public onActivityDestroyed(Landroid/app/Activity;)V
+    .locals 0
+    return-void
+.end method

@@ -149,7 +149,7 @@ def update_user_id(work_dir: Path, user_id: str) -> None:
     user_id_file.write_text(user_id + "\n", encoding="utf-8")
 
 def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
-    """Route the protected CDN_UPDATE event through the panel's REST endpoint."""
+    """Install the REST fetcher for protected updates and foreground CDN sync."""
     callsite = work_dir / "smali" / "bc" / "d.smali"
     if not callsite.is_file():
         raise RuntimeError("A APK base não contém o fluxo esperado de atualização de CDN.")
@@ -179,7 +179,14 @@ def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
     if "__PANEL_UPDATE_URL__" in helper_source:
         raise RuntimeError("Não foi possível inserir a URL do painel no cliente CDN.")
     (helper_dir / "PanelCdnFetcher.smali").write_text(helper_source, encoding="utf-8")
-    print("Busca remota de CDN do APK vinculada à API REST do painel.")
+    for helper_name in ("PanelCdnSync", "PanelCdnLifecycle", "PanelCdnInitProvider"):
+        helper_template = SCRIPT_DIR / "cdn-smali" / f"{helper_name}.smali.template"
+        if not helper_template.is_file():
+            raise FileNotFoundError(f"Modelo de sincronização CDN não encontrado: {helper_template}")
+        (helper_dir / f"{helper_name}.smali").write_text(
+            helper_template.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    print("Busca remota de CDN vinculada à API REST e ao ciclo de vida do app, sem dependência de FCM.")
 
 
 def install_fcm_registration(work_dir: Path, domain: str, registration_key: str) -> None:
@@ -261,13 +268,22 @@ def install_in_app_message_provider(work_dir: Path) -> None:
     package_match = re.search(r'\bpackage="([^"]+)"', content)
     if not package_match or "com.dtunnel.inapp.InAppMessageProvider" in content:
         raise RuntimeError("Pacote do APK inválido ou provider in-app já instalado.")
-    provider = (
+    if "com.dtunnel.cdn.PanelCdnInitProvider" not in content:
+        cdn_provider = (
+            f'        <provider android:name="com.dtunnel.cdn.PanelCdnInitProvider" '
+            f'android:authorities="{package_match.group(1)}.dtmod-cdn-sync" '
+            f'android:exported="false" android:initOrder="100"/>\n'
+        )
+    else:
+        raise RuntimeError("Provider de sincronização direta de CDN já instalado.")
+    in_app_provider = (
         f'        <provider android:name="com.dtunnel.inapp.InAppMessageProvider" '
         f'android:authorities="{package_match.group(1)}.dtmod-in-app-inbox" android:exported="false"/>\n'
     )
     if content.count("</application>") != 1:
         raise RuntimeError("Não foi possível localizar exclusivamente o fechamento de application no manifesto.")
-    manifest.write_text(content.replace("</application>", provider + "    </application>", 1), encoding="utf-8")
+    providers = cdn_provider + in_app_provider
+    manifest.write_text(content.replace("</application>", providers + "    </application>", 1), encoding="utf-8")
 
 def add_in_app_dex(unsigned_apk: Path) -> None:
     dex_template = SCRIPT_DIR / "in_app_messages" / "classes7.dex"
