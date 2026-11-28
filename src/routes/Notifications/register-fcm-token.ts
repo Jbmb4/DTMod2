@@ -4,6 +4,7 @@ import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import prisma from '../../config/prisma-client';
 import { hasActiveUserAccess } from '../../utils/user-access';
 import isPrismaMissingTable from '../../utils/is-prisma-missing-table';
+import { notifyCdnUpdate } from '../../utils/notify-cdn-update';
 
 const registrationSchema = z.object({
   userId: z.string().trim().min(1).max(128),
@@ -51,6 +52,9 @@ export default {
         update: { user_id: keyRecord.user_id },
       });
 
+      // The APK can be installed after the CDN records already exist; fetch
+      // them as soon as this device registers, instead of waiting for a later edit.
+      await notifyCdnUpdate(keyRecord.user_id, req.log);
       return reply.status(204).send();
     } catch (error) {
       if (isPrismaMissingTable(error)) {
