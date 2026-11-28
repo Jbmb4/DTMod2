@@ -53,6 +53,8 @@ class CdnApkPipelineTest(unittest.TestCase):
             self.assertIn('onActivityResumed(Landroid/app/Activity;)V', lifecycle_source)
             provider_source = (helper.parent / "PanelCdnInitProvider.smali").read_text(encoding="utf-8")
             self.assertIn('registerActivityLifecycleCallbacks', provider_source)
+            self.assertIn('.method public constructor <init>()V', provider_source)
+            self.assertIn('invoke-direct {p0}, Landroid/content/ContentProvider;-><init>()V', provider_source)
             self.assertNotIn("__PANEL_UPDATE_URL__", helper_source)
 
     def test_registers_sync_provider_in_manifest(self) -> None:

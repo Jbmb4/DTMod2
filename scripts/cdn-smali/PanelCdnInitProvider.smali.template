@@ -1,6 +1,12 @@
 .class public final Lcom/dtunnel/cdn/PanelCdnInitProvider;
 .super Landroid/content/ContentProvider;
 
+.method public constructor <init>()V
+    .locals 0
+    invoke-direct {p0}, Landroid/content/ContentProvider;-><init>()V
+    return-void
+.end method
+
 .method public onCreate()Z
     .locals 3
     invoke-virtual {p0}, Landroid/content/ContentProvider;->getContext()Landroid/content/Context;
