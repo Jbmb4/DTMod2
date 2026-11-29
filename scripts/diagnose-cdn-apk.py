@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Safely diagnose CDN synchronization for the newest APK in panel downloads.
 
-Prints only boolean checks, HTTP status, and CDN counts. Never prints the
+Prints only boolean checks, HTTP statuses, and CDN counts. Never prints the
 embedded user ID, registration key, CDN URLs, API response body, or panel URL.
 """
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-import sys
 import time
 import zipfile
 from pathlib import Path
@@ -18,7 +17,7 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
 
-def read_database_path(panel_dir: Path) -> Path:
+def read_env(panel_dir: Path) -> dict[str, str]:
     env_file = panel_dir / ".env"
     values: dict[str, str] = {}
     for line in env_file.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -26,7 +25,10 @@ def read_database_path(panel_dir: Path) -> Path:
             continue
         key, value = line.split("=", 1)
         values[key.strip()] = value.strip().strip("\"'")
+    return values
 
+
+def read_database_path(panel_dir: Path, values: dict[str, str]) -> Path:
     database_url = values.get("DATABASE_URL", "")
     if not database_url.startswith("file:"):
         raise RuntimeError("DATABASE_URL não aponta para um banco SQLite local.")
@@ -51,23 +53,25 @@ def active_cdn_count(db_path: Path, user_id: str) -> int:
     return int(row[0]) if row else 0
 
 
-def response_count(body: bytes) -> int | None:
+def response_metadata(body: bytes) -> tuple[int | None, bool, bool]:
+    """Return CDN count, access-expired marker, and whether body is JSON."""
     try:
         payload = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    if isinstance(payload, dict) and isinstance(payload.get("data"), list):
-        return len(payload["data"])
+        return None, False, False
+    if isinstance(payload, dict):
+        count = len(payload["data"]) if isinstance(payload.get("data"), list) else None
+        expired = payload.get("message") == "Acesso do usuário expirado."
+        return count, expired, True
     if isinstance(payload, list):
-        return len(payload)
-    return None
+        return len(payload), False, True
+    return None, False, True
 
 
-def query_panel(panel_url: str, user_id: str) -> tuple[int | None, int | None]:
-    parsed = urlsplit(panel_url)
+def query_endpoint(endpoint: str, user_id: str) -> tuple[int | None, int | None, bool, bool]:
+    parsed = urlsplit(endpoint)
     if parsed.scheme not in {"https", "http"} or not parsed.netloc:
-        return None, None
-    endpoint = f"{parsed.scheme}://{parsed.netloc}/api/dtunnelmod/update"
+        return None, None, False, False
     request = Request(
         endpoint,
         headers={"token": user_id, "update": "cdn", "Accept": "application/json"},
@@ -75,13 +79,43 @@ def query_panel(panel_url: str, user_id: str) -> tuple[int | None, int | None]:
     )
     try:
         with urlopen(request, timeout=12) as response:
-            body = response.read()
-            return response.status, response_count(body)
+            count, expired, is_json = response_metadata(response.read())
+            return response.status, count, expired, is_json
     except HTTPError as error:
-        # Do not print response body; it could contain server details.
-        return error.code, response_count(error.read()) if error.code == 200 else None
+        count, expired, is_json = response_metadata(error.read())
+        return error.code, count, expired, is_json
     except (URLError, TimeoutError, OSError):
-        return None, None
+        return None, None, False, False
+
+
+def query_public_panel(panel_url: str, user_id: str) -> tuple[int | None, int | None, bool, bool]:
+    parsed = urlsplit(panel_url)
+    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+        return None, None, False, False
+    endpoint = f"{parsed.scheme}://{parsed.netloc}/api/dtunnelmod/update"
+    return query_endpoint(endpoint, user_id)
+
+
+def query_local_panel(port: int, user_id: str) -> tuple[int | None, int | None, bool, bool]:
+    endpoint = f"http://127.0.0.1:{port}/api/dtunnelmod/update"
+    return query_endpoint(endpoint, user_id)
+
+
+def print_api_result(label: str, result: tuple[int | None, int | None, bool, bool]) -> None:
+    status, count, expired, is_json = result
+    if status is None:
+        print(f"{label}: SEM RESPOSTA (serviço, DNS, TLS ou rede)")
+        return
+    details = []
+    if count is not None:
+        details.append(f"CDNs retornadas: {count}")
+    elif expired:
+        details.append("API informou acesso expirado/inativo")
+    elif not is_json:
+        details.append("resposta não JSON")
+    else:
+        details.append("resposta JSON sem lista de CDNs")
+    print(f"{label}: HTTP {status}; " + "; ".join(details))
 
 
 def main() -> int:
@@ -94,7 +128,8 @@ def main() -> int:
 
     apk_path = max(apks, key=lambda path: path.stat().st_mtime)
     print("APK mais recente em frontend/public/downloads: ENCONTRADA")
-    print(f"Idade aproximada da APK: {max(0, int(time.time() - apk_path.stat().st_mtime)) // 60} minuto(s)")
+    age_minutes = max(0, int(time.time() - apk_path.stat().st_mtime)) // 60
+    print(f"Idade aproximada da APK: {age_minutes} minuto(s)")
 
     try:
         with zipfile.ZipFile(apk_path) as apk:
@@ -116,25 +151,36 @@ def main() -> int:
     required_helpers = ("PanelCdnFetcher", "PanelCdnSync", "PanelCdnInitProvider")
     helper_results = {name: name.encode("ascii") in dex_data for name in required_helpers}
     print("Helpers REST CDN no DEX:", "SIM" if all(helper_results.values()) else "NÃO")
-    provider_registered = b"PanelCdnInitProvider" in manifest_data
+    provider_name = "PanelCdnInitProvider"
+    provider_registered = any(
+        provider_name.encode(encoding) in manifest_data
+        for encoding in ("utf-8", "utf-16le", "utf-16be")
+    )
     print("Provider REST CDN no manifesto:", "SIM" if provider_registered else "NÃO")
     fcm_present = b"/api/fcm/register" in dex_data or b"PanelFcmTokenRegistrar" in dex_data
     print("Registro FCM na APK:", "SIM" if fcm_present else "NÃO")
 
     try:
-        db_path = read_database_path(panel_dir)
+        settings = read_env(panel_dir)
+        db_path = read_database_path(panel_dir, settings)
         local_count = active_cdn_count(db_path, user_id) if user_id else 0
         print(f"CDNs ativas para a conta gravada na APK: {local_count}")
+        try:
+            port = int(settings.get("PORT", "3000"))
+            if not 1 <= port <= 65535:
+                port = 3000
+        except ValueError:
+            port = 3000
     except (OSError, RuntimeError, sqlite3.Error):
-        local_count = None
+        settings = {}
+        port = 3000
         print("Consulta ao banco local: INDISPONÍVEL")
 
-    status, api_count = query_panel(panel_url, user_id) if user_id and panel_url else (None, None)
-    if status is None:
-        print("Consulta HTTPS da APK à API: SEM RESPOSTA (verifique DNS/TLS/rede)")
+    if user_id and panel_url:
+        print_api_result("API pública HTTPS", query_public_panel(panel_url, user_id))
+        print_api_result("API local da VPS", query_local_panel(port, user_id))
     else:
-        suffix = f"; CDNs retornadas: {api_count}" if api_count is not None else "; corpo não reconhecido"
-        print(f"Consulta HTTPS da APK à API: HTTP {status}{suffix}")
+        print("APIs pública/local: NÃO CONSULTADAS (asset ausente)")
     return 0
 
 
