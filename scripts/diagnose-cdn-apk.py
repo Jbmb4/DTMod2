@@ -16,6 +16,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
+ANDROID_USER_AGENT = "Dalvik/2.1.0 (Linux; U; Android 13; DTunnelMod)"
+
 
 def read_env(panel_dir: Path) -> dict[str, str]:
     env_file = panel_dir / ".env"
@@ -74,7 +76,13 @@ def query_endpoint(endpoint: str, user_id: str) -> tuple[int | None, int | None,
         return None, None, False, False
     request = Request(
         endpoint,
-        headers={"Authorization": f"Bearer {user_id}", "Accept": "application/json"},
+        headers={
+            "Authorization": f"Bearer {user_id}",
+            "Accept": "application/json",
+            # The public edge blocks Python-urllib's default agent. Match Android
+            # so this diagnostic tests the same public route as the generated APK.
+            "User-Agent": ANDROID_USER_AGENT,
+        },
         method="GET",
     )
     try:
