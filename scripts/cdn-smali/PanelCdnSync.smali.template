@@ -43,7 +43,7 @@
     return-void
 .end method
 
-.method private static readUserId(Landroid/content/Context;)Ljava/lang/String;
+.method public static readUserId(Landroid/content/Context;)Ljava/lang/String;
     .locals 4
     const/4 v0, 0x0
     :try_start_0

@@ -29,7 +29,7 @@ class CdnApkPipelineTest(unittest.TestCase):
             callsite.parent.mkdir(parents=True)
             grpc_call = "invoke-virtual {v3, v14}, Le5/b;->j(Ljava/lang/String;)Ljava/util/ArrayList;"
             callsite.write_text(
-                ".method test()V\n    " + grpc_call + "\n    move-result-object v3\n.end method\n",
+                ".method test()V\n    " + grpc_call + "\n    move-result-object v3\n    :goto_15\n.end method\n",
                 encoding="utf-8",
             )
 
@@ -39,6 +39,15 @@ class CdnApkPipelineTest(unittest.TestCase):
             self.assertNotIn(grpc_call, patched)
             self.assertIn(
                 "invoke-static {v14}, Lcom/dtunnel/cdn/PanelCdnFetcher;->fetch(Ljava/lang/String;)Ljava/util/ArrayList;",
+                patched,
+            )
+            self.assertIn(
+                "invoke-static {v12}, Lcom/dtunnel/cdn/PanelCdnSync;->readUserId(Landroid/content/Context;)Ljava/lang/String;",
+                patched,
+            )
+            self.assertIn(
+                "sget-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z\n"
+                "    if-eqz v5, :goto_15",
                 patched,
             )
             helper = work_dir / "smali_classes8" / "com" / "dtunnel" / "cdn" / "PanelCdnFetcher.smali"

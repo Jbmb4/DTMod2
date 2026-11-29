@@ -156,10 +156,28 @@ def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
 
     source = callsite.read_text(encoding="utf-8")
     grpc_call = "invoke-virtual {v3, v14}, Le5/b;->j(Ljava/lang/String;)Ljava/util/ArrayList;"
-    rest_call = "invoke-static {v14}, Lcom/dtunnel/cdn/PanelCdnFetcher;->fetch(Ljava/lang/String;)Ljava/util/ArrayList;"
+    fetch_call = "invoke-static {v14}, Lcom/dtunnel/cdn/PanelCdnFetcher;->fetch(Ljava/lang/String;)Ljava/util/ArrayList;"
+    rest_call = (
+        "invoke-static {v12}, Lcom/dtunnel/cdn/PanelCdnSync;->readUserId(Landroid/content/Context;)Ljava/lang/String;\n"
+        "    move-result-object v14\n"
+        f"    {fetch_call}"
+    )
     if source.count(grpc_call) != 1:
         raise RuntimeError("Não foi possível localizar exclusivamente a chamada gRPC de CDN na APK base.")
-    callsite.write_text(source.replace(grpc_call, rest_call, 1), encoding="utf-8")
+    source = source.replace(grpc_call, rest_call, 1)
+    fetch_end = source.index(fetch_call) + len(fetch_call)
+    result_pos = source.find("move-result-object v3", fetch_end)
+    if result_pos < 0 or not re.search(r"(?m)^\s*:goto_15\s*$", source):
+        raise RuntimeError("Não foi possível localizar o retorno/saída do handler de atualização CDN.")
+    result_line_end = source.find("\n", result_pos)
+    if result_line_end < 0:
+        raise RuntimeError("Retorno do fetcher CDN incompleto no handler de atualização.")
+    failure_guard = (
+        "    sget-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z\n"
+        "    if-eqz v5, :goto_15\n"
+    )
+    source = source[: result_line_end + 1] + failure_guard + source[result_line_end + 1 :]
+    callsite.write_text(source, encoding="utf-8")
 
     dex_numbers = [
         int(match.group(1))
