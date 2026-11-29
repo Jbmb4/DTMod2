@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,12 @@ SPEC = importlib.util.spec_from_file_location("generate_apk", SCRIPT_DIR / "gene
 assert SPEC and SPEC.loader
 GENERATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(GENERATOR)
+REGISTRATION_SPEC = importlib.util.spec_from_file_location(
+    "prepare_cli_apk_registration", SCRIPT_DIR / "prepare_cli_apk_registration.py"
+)
+assert REGISTRATION_SPEC and REGISTRATION_SPEC.loader
+REGISTRATION = importlib.util.module_from_spec(REGISTRATION_SPEC)
+REGISTRATION_SPEC.loader.exec_module(REGISTRATION)
 
 
 class CdnApkPipelineTest(unittest.TestCase):
@@ -73,6 +80,56 @@ class CdnApkPipelineTest(unittest.TestCase):
             self.assertIn('android:authorities="com.example.app.dtmod-cdn-sync"', patched)
             self.assertIn('android:exported="false"', patched)
             self.assertIn('android:name="com.dtunnel.inapp.InAppMessageProvider"', patched)
+
+
+class CdnCliAccountSelectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.execute(
+            'CREATE TABLE "users" (id TEXT PRIMARY KEY, is_admin INTEGER, created_at TEXT)'
+        )
+        self.db.execute(
+            'CREATE TABLE "cdn" (id TEXT PRIMARY KEY, user_id TEXT, status TEXT)'
+        )
+
+    def test_selects_the_only_user_with_active_cdns(self) -> None:
+        self.db.executemany(
+            'INSERT INTO "users" VALUES (?, ?, ?)',
+            [("admin", 1, "2025-01-01"), ("cdn-owner", 0, "2025-02-01")],
+        )
+        self.db.execute('INSERT INTO "cdn" VALUES (?, ?, ?)', ("cdn-1", "cdn-owner", "ACTIVE"))
+
+        self.assertEqual(REGISTRATION.select_user_id(self.db), "cdn-owner")
+
+    def test_refuses_to_guess_when_multiple_accounts_have_active_cdns(self) -> None:
+        self.db.executemany(
+            'INSERT INTO "users" VALUES (?, ?, ?)',
+            [("owner-1", 0, "2025-01-01"), ("owner-2", 0, "2025-02-01")],
+        )
+        self.db.executemany(
+            'INSERT INTO "cdn" VALUES (?, ?, ?)',
+            [("cdn-1", "owner-1", "ACTIVE"), ("cdn-2", "owner-2", "ACTIVE")],
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "mais de uma conta"):
+            REGISTRATION.select_user_id(self.db)
+
+    def test_falls_back_to_old_admin_choice_when_no_cdns_are_active(self) -> None:
+        self.db.executemany(
+            'INSERT INTO "users" VALUES (?, ?, ?)',
+            [("older-user", 0, "2025-01-01"), ("admin", 1, "2025-02-01")],
+        )
+        self.db.execute('INSERT INTO "cdn" VALUES (?, ?, ?)', ("cdn-1", "older-user", "INACTIVE"))
+
+        self.assertEqual(REGISTRATION.select_user_id(self.db), "admin")
+
+
+class FcmRegistrationRegressionTest(unittest.TestCase):
+    def test_apk_generator_still_installs_fcm_registration(self) -> None:
+        source = (SCRIPT_DIR / "generate_apk.py").read_text(encoding="utf-8")
+        self.assertIn("install_fcm_registration(work_dir, args.domain, registration_key)", source)
+        self.assertIn("DTUNNEL_FCM_REGISTRATION_KEY", source)
 
 
 if __name__ == "__main__":

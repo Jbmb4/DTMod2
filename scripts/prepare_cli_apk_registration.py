@@ -74,6 +74,27 @@ def ensure_fcm_tables(db: sqlite3.Connection) -> None:
     )
 
 
+def select_user_id(db: sqlite3.Connection) -> str:
+    cdn_owners = db.execute(
+        'SELECT DISTINCT user_id FROM "cdn" WHERE status = ? ORDER BY user_id',
+        ("ACTIVE",),
+    ).fetchall()
+    if len(cdn_owners) > 1:
+        raise RuntimeError(
+            "Há CDNs ativas em mais de uma conta. Gere a APK pelo painel Web "
+            "conectado à conta que deve receber as CDNs."
+        )
+    if len(cdn_owners) == 1:
+        return str(cdn_owners[0][0])
+
+    user = db.execute(
+        'SELECT id FROM "users" ORDER BY is_admin DESC, created_at ASC, id ASC LIMIT 1'
+    ).fetchone()
+    if not user:
+        raise RuntimeError("Não há usuário cadastrado no banco do painel.")
+    return str(user[0])
+
+
 def create_key(panel_dir: Path) -> None:
     db_path = database_path(panel_dir)
     key = secrets.token_urlsafe(32)
@@ -81,12 +102,7 @@ def create_key(panel_dir: Path) -> None:
     with sqlite3.connect(db_path, timeout=30) as db:
         db.execute("PRAGMA foreign_keys = ON")
         ensure_fcm_tables(db)
-        user = db.execute(
-            "SELECT id FROM users ORDER BY is_admin DESC, created_at ASC, id ASC LIMIT 1"
-        ).fetchone()
-        if not user:
-            raise RuntimeError("Não há usuário cadastrado no banco do painel.")
-        user_id = str(user[0])
+        user_id = select_user_id(db)
         db.execute(
             'INSERT INTO "device_registration_keys" ("id", "key_hash", "user_id") VALUES (?, ?, ?)',
             (str(uuid.uuid4()), key_hash, user_id),
