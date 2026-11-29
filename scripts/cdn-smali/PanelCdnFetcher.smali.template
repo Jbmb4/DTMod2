@@ -91,8 +91,6 @@
     if-nez v4, :cond_empty
 
     :empty_cdn_list
-    new-instance v0, Ljava/util/ArrayList;
-    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
     const/4 v5, 0x1
     sput-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z
 

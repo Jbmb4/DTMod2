@@ -54,6 +54,7 @@ class CdnApkPipelineTest(unittest.TestCase):
                 helper_source,
             )
             self.assertNotIn('move-result-object v0\n    if-eqz v0, :check_empty_data', helper_source)
+            self.assertEqual(helper_source.count('new-instance v0, Ljava/util/ArrayList;'), 1)
             self.assertIn('const-string v2, "User-Agent"', helper_source)
             self.assertIn('Dalvik/2.1.0 (Linux; U; Android 13; DTunnelMod)', helper_source)
             self.assertNotIn('getJSONObject(I)Lorg/json/JSONObject;', helper_source)
