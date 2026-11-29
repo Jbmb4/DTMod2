@@ -49,6 +49,11 @@ class CdnApkPipelineTest(unittest.TestCase):
             self.assertNotIn('const-string v2, "token"', helper_source)
             self.assertIn('getJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;', helper_source)
             self.assertIn('Le5/c;->a(Lorg/json/JSONArray;)Ljava/util/ArrayList;', helper_source)
+            self.assertIn(
+                'move-result-object v7\n    if-eqz v7, :check_empty_data\n    move-object v0, v7',
+                helper_source,
+            )
+            self.assertNotIn('move-result-object v0\n    if-eqz v0, :check_empty_data', helper_source)
             self.assertIn('const-string v2, "User-Agent"', helper_source)
             self.assertIn('Dalvik/2.1.0 (Linux; U; Android 13; DTunnelMod)', helper_source)
             self.assertNotIn('getJSONObject(I)Lorg/json/JSONObject;', helper_source)

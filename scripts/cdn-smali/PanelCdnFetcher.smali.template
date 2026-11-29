@@ -78,8 +78,9 @@
     move-result-object v3
 
     invoke-static {v3}, Le5/c;->a(Lorg/json/JSONArray;)Ljava/util/ArrayList;
-    move-result-object v0
-    if-eqz v0, :check_empty_data
+    move-result-object v7
+    if-eqz v7, :check_empty_data
+    move-object v0, v7
     const/4 v5, 0x1
     sput-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z
     goto :cond_empty
