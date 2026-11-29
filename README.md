@@ -112,7 +112,7 @@ fi && \
 pnpm build && pm2 restart DTunnel --update-env
 ```
 
-O `menuop` também oferece a opção **9. Atualizar painel pelo GitHub**. Ela verifica se o clone está limpo e na branch `main`, busca `origin/main`, pede confirmação, faz backup de `.env` e do banco SQLite local quando aplicável, atualiza em fast-forward, aplica apenas migrations SQL alteradas, compila e reinicia `DTunnel`. Alterações locais ou divergência de histórico interrompem o processo em vez de sobrescrever arquivos. **P3005 não deve ser resolvido com baseline automático**: em banco legado, confirme o backup e compare o schema antes de qualquer `prisma migrate resolve`.
+O `menuop` também oferece a opção **9. Atualizar painel pelo GitHub**. Ela valida o clone e a branch `main`, busca `origin/main`, pede confirmação, faz backup de `.env` e do banco SQLite local quando aplicável, atualiza em fast-forward, aplica apenas migrations SQL alteradas, compila e reinicia `DTunnel`. Após a confirmação, mudanças rastreadas são guardadas em um `git stash`; arquivos não rastreados só são guardados quando colidem com arquivos da atualização, e os demais (como APKs geradas) permanecem no lugar. Stashes não são reaplicados automaticamente; confira `git stash list` e recupere apenas o que ainda for necessário. Divergência de histórico ou arquivos que o Git não consiga guardar interrompem o processo sem sobrescrever esses arquivos. **P3005 não deve ser resolvido com baseline automático**: em banco legado, confirme o backup e compare o schema antes de qualquer `prisma migrate resolve`.
 
 ### Atualizações do aplicativo
 

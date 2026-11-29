@@ -8,6 +8,7 @@
     "db:deploy": "prisma migrate deploy",
     "build": "npm run db:generate && tsc --build",
     "test:cdn": "tsx scripts/test-cdn-api.ts && python3 scripts/test-cdn-pipeline.py",
+    "test:update-panel": "bash scripts/test-update-panel.sh",
     "start": "node build/src/index.js",
     "dev": "tsx watch src/index.ts",
     "prod": "pm2 start ecosystem.config.js",

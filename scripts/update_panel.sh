@@ -22,8 +22,9 @@ remote_url="$(git -C "$PANEL_DIR" remote get-url origin 2>/dev/null || true)"
 branch="$(git -C "$PANEL_DIR" branch --show-current)"
 [[ "$branch" == "$EXPECTED_BRANCH" ]] || fail "A branch atual é '$branch'; este atualizador só opera na branch main."
 
-if [[ -n "$(git -C "$PANEL_DIR" status --porcelain)" ]]; then
-    fail "Há alterações locais no painel. Faça backup/commit ou limpe-as antes; o atualizador não sobrescreve mudanças locais."
+initial_worktree_changes="$(git -C "$PANEL_DIR" status --porcelain)"
+if [[ -n "$initial_worktree_changes" ]]; then
+    say "Aviso: há alterações locais; mudanças rastreadas e arquivos que colidam com o update serão guardados em git stash após sua confirmação."
 fi
 
 say "Instalação: $PANEL_DIR"
@@ -36,6 +37,7 @@ local_commit="$(git -C "$PANEL_DIR" rev-parse HEAD)"
 remote_commit="$(git -C "$PANEL_DIR" rev-parse origin/main)"
 if [[ "$local_commit" == "$remote_commit" ]]; then
     say "Busca concluída: origin/main=$remote_commit. O painel já está atualizado."
+    [[ -z "$initial_worktree_changes" ]] || say "As alterações locais foram mantidas sem mudanças; não houve atualização a aplicar."
     exit 0
 fi
 if ! git -C "$PANEL_DIR" merge-base --is-ancestor "$local_commit" "$remote_commit"; then
@@ -58,6 +60,9 @@ if [[ -n "$menu_entry" && -f "$repo_menu" && -f "$menu_entry" ]]; then
     fi
 fi
 printf '\nEsta operação fará backup de .env e do banco SQLite local, atualizará dependências, aplicará apenas migrations SQL novas, compilará e reiniciará o painel.\n'
+if [[ -n "$initial_worktree_changes" ]]; then
+    printf 'Mudanças rastreadas e arquivos não rastreados que colidam com o update serão guardados em git stash; outros arquivos não rastreados ficam no lugar. O stash NÃO será reaplicado automaticamente.\n'
+fi
 read -r -p "Continuar com a atualização? [s/N] " confirm
 [[ "$confirm" == "s" || "$confirm" == "S" ]] || { say "Atualização cancelada."; exit 0; }
 
@@ -101,8 +106,73 @@ else
 fi
 rm -rf "$backup_stage"
 
+stash_message="DTMod2 pre-update $stamp"
+tracked_changes="$(git -C "$PANEL_DIR" status --porcelain --untracked-files=no)"
+if [[ -n "$tracked_changes" ]]; then
+    if ! GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-DTMod2 updater}" \
+        GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-dtmod2-updater@localhost}" \
+        GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-DTMod2 updater}" \
+        GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-dtmod2-updater@localhost}" \
+        git -C "$PANEL_DIR" stash push -m "$stash_message (tracked)"; then
+        fail "Não foi possível guardar as alterações rastreadas. Nenhuma atualização foi aplicada; confira o estado do Git."
+    fi
+    remaining_tracked_changes="$(git -C "$PANEL_DIR" status --porcelain --untracked-files=no)"
+    if [[ -n "$remaining_tracked_changes" ]]; then
+        fail "Ainda há alterações rastreadas não guardadas (por exemplo, submódulos). Nenhuma atualização foi aplicada; os arquivos foram preservados."
+    fi
+fi
+
+conflict_file="$(mktemp "${TMPDIR:-/tmp}/dtmod-untracked-conflicts.XXXXXX")"
+python3 - "$PANEL_DIR" "$remote_commit" > "$conflict_file" <<'PY'
+import subprocess
+import sys
+
+root, commit = sys.argv[1:]
+def git_bytes(*args):
+    return subprocess.check_output(["git", "-C", root, *args])
+
+untracked = [path for path in git_bytes("ls-files", "--others", "--exclude-standard", "-z").split(b"\0") if path]
+incoming = [path for path in git_bytes("ls-tree", "-r", "--name-only", "-z", commit).split(b"\0") if path]
+for local_path in untracked:
+    if any(
+        remote_path == local_path
+        or remote_path.startswith(local_path + b"/")
+        or local_path.startswith(remote_path + b"/")
+        for remote_path in incoming
+    ):
+        sys.stdout.buffer.write(local_path + b"\0")
+PY
+mapfile -d '' -t conflicting_untracked < "$conflict_file"
+rm -f "$conflict_file"
+if (( ${#conflicting_untracked[@]} > 0 )); then
+    conflict_pathspecs=()
+    for path in "${conflicting_untracked[@]}"; do
+        conflict_pathspecs+=(":(literal)$path")
+    done
+    if ! GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-DTMod2 updater}" \
+        GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-dtmod2-updater@localhost}" \
+        GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-DTMod2 updater}" \
+        GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-dtmod2-updater@localhost}" \
+        git -C "$PANEL_DIR" stash push --include-untracked -m "$stash_message (untracked conflicts)" -- "${conflict_pathspecs[@]}"; then
+        fail "Não foi possível guardar arquivos locais que colidem com o update. Nenhuma atualização foi aplicada; confira o estado do Git."
+    fi
+    remaining_conflicts="$(git -C "$PANEL_DIR" status --porcelain --untracked-files=all -- "${conflict_pathspecs[@]}")"
+    if [[ -n "$remaining_conflicts" ]]; then
+        fail "Arquivos locais que colidem com o update não foram guardados. Nenhuma atualização foi aplicada; os arquivos foram preservados."
+    fi
+fi
+
+new_stashes="$(git -C "$PANEL_DIR" stash list --format='%gd: %s' | grep -F "$stash_message" || true)"
+if [[ -n "$new_stashes" ]]; then
+    say "Alterações locais conflitantes preservadas em:"
+    printf '%s\n' "$new_stashes"
+    say "Elas não serão reaplicadas automaticamente; para revisar, use: git -C '$PANEL_DIR' stash list"
+fi
+
 old_commit="$local_commit"
-git -C "$PANEL_DIR" merge --ff-only "$remote_commit"
+if ! git -C "$PANEL_DIR" merge --ff-only "$remote_commit"; then
+    fail "O fast-forward foi interrompido. Arquivos não rastreados foram preservados; revise o conflito e o estado do Git antes de tentar novamente."
+fi
 
 rollback_code_only() {
     say "A compilação falhou; voltando o código para o commit anterior (sem reverter dados do banco)." >&2
