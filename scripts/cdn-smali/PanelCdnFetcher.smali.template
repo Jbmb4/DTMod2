@@ -25,6 +25,14 @@
     invoke-virtual {v1, v2}, Ljava/net/URLConnection;->setConnectTimeout(I)V
     invoke-virtual {v1, v2}, Ljava/net/URLConnection;->setReadTimeout(I)V
 
+    const-string v2, "User-Agent"
+    const-string v3, "Dalvik/2.1.0 (Linux; U; Android 13; DTunnelMod)"
+    invoke-virtual {v1, v2, v3}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+
+    const-string v2, "Accept"
+    const-string v3, "application/json"
+    invoke-virtual {v1, v2, v3}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+
     const-string v2, "Authorization"
     new-instance v3, Ljava/lang/StringBuilder;
     invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
@@ -68,30 +76,24 @@
     const-string v2, "data"
     invoke-virtual {v3, v2}, Lorg/json/JSONObject;->getJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
     move-result-object v3
+
+    invoke-static {v3}, Le5/c;->a(Lorg/json/JSONArray;)Ljava/util/ArrayList;
+    move-result-object v0
+    if-eqz v0, :check_empty_data
     const/4 v5, 0x1
     sput-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z
-    const/4 v4, 0x0
+    goto :cond_empty
 
-    :loop_cdn
+    :check_empty_data
     invoke-virtual {v3}, Lorg/json/JSONArray;->length()I
-    move-result v5
-    if-ge v4, v5, :cond_empty
-    invoke-virtual {v3, v4}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
-    move-result-object v5
-    const-string v6, "url"
-    const-string v7, ""
-    invoke-virtual {v5, v6, v7}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-    move-result-object v5
-    invoke-virtual {v5}, Ljava/lang/String;->trim()Ljava/lang/String;
-    move-result-object v5
-    invoke-virtual {v5}, Ljava/lang/String;->length()I
-    move-result v6
-    if-lez v6, :next_cdn
-    invoke-virtual {v0, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+    move-result v4
+    if-nez v4, :cond_empty
 
-    :next_cdn
-    add-int/lit8 v4, v4, 0x1
-    goto :loop_cdn
+    :empty_cdn_list
+    new-instance v0, Ljava/util/ArrayList;
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+    const/4 v5, 0x1
+    sput-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z
 
     :cond_empty
     invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
