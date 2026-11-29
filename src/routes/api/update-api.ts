@@ -22,11 +22,32 @@ const handler = {
   app_layout: GetAppLayout,
 };
 
+function headerString(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.find((item): item is string => typeof item === 'string');
+  return undefined;
+}
+
+export function resolveUpdateRequestData(
+  headers: Readonly<Record<string, unknown>>,
+  query: Readonly<Record<string, unknown>>,
+) {
+  const authorization = headerString(headers.authorization);
+  const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  return {
+    password: headerString(headers.password),
+    token: headerString(headers.token) || bearerToken,
+    update: headerString(headers.update) || headerString(query.update),
+  };
+}
+
 export default {
   url: '/api/dtunnelmod/update',
   method: 'GET',
   handler: async (req: FastifyRequest, reply: FastifyReply) => {
-    const { success, data } = headerSchema.safeParse(req.headers);
+    const query = req.query as Record<string, unknown>;
+    const requestData = resolveUpdateRequestData(req.headers, query);
+    const { success, data } = headerSchema.safeParse(requestData);
     if (!success) return reply.send();
 
     const user_id = data.token;

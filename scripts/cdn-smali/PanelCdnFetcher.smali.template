@@ -25,10 +25,16 @@
     invoke-virtual {v1, v2}, Ljava/net/URLConnection;->setConnectTimeout(I)V
     invoke-virtual {v1, v2}, Ljava/net/URLConnection;->setReadTimeout(I)V
 
-    const-string v2, "token"
-    invoke-virtual {v1, v2, p0}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
-    const-string v2, "update"
-    const-string v3, "cdn"
+    const-string v2, "Authorization"
+    new-instance v3, Ljava/lang/StringBuilder;
+    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v4, "Bearer "
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v3
+    invoke-virtual {v3, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v3
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v3
     invoke-virtual {v1, v2, v3}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
 
     invoke-virtual {v1}, Ljava/net/HttpURLConnection;->getResponseCode()I

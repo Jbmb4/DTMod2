@@ -1,5 +1,6 @@
 import { strict as assert } from 'assert';
 import { formatCdnResponse } from '../src/routes/api/get-cdn';
+import { resolveUpdateRequestData } from '../src/routes/api/update-api';
 import { buildCdnUpdateMessage } from '../src/utils/notify-cdn-update';
 
 const cdns = [
@@ -9,6 +10,14 @@ const cdns = [
 
 assert.deepEqual(formatCdnResponse(cdns), { data: cdns });
 assert.deepEqual(formatCdnResponse(null), { data: [] });
+assert.deepEqual(
+  resolveUpdateRequestData({ authorization: 'Bearer apk-user-id' }, { update: 'cdn' }),
+  { password: undefined, token: 'apk-user-id', update: 'cdn' },
+);
+assert.deepEqual(
+  resolveUpdateRequestData({ token: 'legacy-user-id', update: 'cdn' }, {}),
+  { password: undefined, token: 'legacy-user-id', update: 'cdn' },
+);
 assert.deepEqual(buildCdnUpdateMessage('device-token'), {
   token: 'device-token',
   data: { action: 'CDN_UPDATE' },

@@ -74,7 +74,7 @@ def query_endpoint(endpoint: str, user_id: str) -> tuple[int | None, int | None,
         return None, None, False, False
     request = Request(
         endpoint,
-        headers={"token": user_id, "update": "cdn", "Accept": "application/json"},
+        headers={"Authorization": f"Bearer {user_id}", "Accept": "application/json"},
         method="GET",
     )
     try:
@@ -92,12 +92,12 @@ def query_public_panel(panel_url: str, user_id: str) -> tuple[int | None, int | 
     parsed = urlsplit(panel_url)
     if parsed.scheme not in {"https", "http"} or not parsed.netloc:
         return None, None, False, False
-    endpoint = f"{parsed.scheme}://{parsed.netloc}/api/dtunnelmod/update"
+    endpoint = f"{parsed.scheme}://{parsed.netloc}/api/dtunnelmod/update?update=cdn"
     return query_endpoint(endpoint, user_id)
 
 
 def query_local_panel(port: int, user_id: str) -> tuple[int | None, int | None, bool, bool]:
-    endpoint = f"http://127.0.0.1:{port}/api/dtunnelmod/update"
+    endpoint = f"http://127.0.0.1:{port}/api/dtunnelmod/update?update=cdn"
     return query_endpoint(endpoint, user_id)
 
 

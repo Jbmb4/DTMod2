@@ -173,7 +173,7 @@ def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
     template_path = SCRIPT_DIR / "cdn-smali" / "PanelCdnFetcher.smali.template"
     if not template_path.is_file():
         raise FileNotFoundError(f"Modelo de busca CDN não encontrado: {template_path}")
-    panel_url = f"https://{domain}/api/dtunnelmod/update"
+    panel_url = f"https://{domain}/api/dtunnelmod/update?update=cdn"
     escaped_url = json.dumps(panel_url, ensure_ascii=True)[1:-1]
     helper_source = template_path.read_text(encoding="utf-8").replace("__PANEL_UPDATE_URL__", escaped_url)
     if "__PANEL_UPDATE_URL__" in helper_source:
@@ -186,7 +186,7 @@ def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
         (helper_dir / f"{helper_name}.smali").write_text(
             helper_template.read_text(encoding="utf-8"), encoding="utf-8"
         )
-    print("Busca remota de CDN vinculada à API REST e ao ciclo de vida do app, sem dependência de FCM.")
+    print("Busca remota de CDN via API REST; sincronização de notificações FCM preservada.")
 
 
 def install_fcm_registration(work_dir: Path, domain: str, registration_key: str) -> None:
