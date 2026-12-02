@@ -274,7 +274,7 @@ export class ConfigUseTlsXhttp {
 }
 
 export class ConfigUsePayloadHcr {
-    constructor(usePayload = false) {
+    constructor(usePayload = false, label = 'Com Payload no SSH_HCR') {
         this._element = document.createElement('div')
         this._element.classList.add('form-check', 'form-switch', 'mb-2')
 
@@ -287,7 +287,7 @@ export class ConfigUsePayloadHcr {
         this._label = document.createElement('label')
         this._label.classList.add('form-check-label', 'ms-2')
         this._label.htmlFor = 'usePayloadHcr'
-        this._label.innerText = 'Com Payload no SSH_HCR'
+        this._label.innerText = label
 
         this._element.appendChild(this._checkbox)
         this._element.appendChild(this._label)

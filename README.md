@@ -16,6 +16,7 @@
 - [x] App Text atualizado
 - [x] App Layout atualizado
 - [x] Adicionado modo HYSTERIA, SSH_DNSTT
+- [x] Adicionado modo `SSH_BHTTP` com formulário compatível com `SSH_HCR`
 - [x] Adicionado gerenciador simples de versões
 - [x] Adicionado runtime integrado para `SSH_XHTTP`, com validação de base APK e geração assinada
 - [x] Gerenciamento de backup com envio automático ao Telegram a cada 2 horas

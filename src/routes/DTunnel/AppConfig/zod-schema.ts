@@ -7,12 +7,14 @@ const mode = z.enum([
   'SSL_DIRECT',
   'SSL_PROXY',
   'OVPN_PROXY',
+  // Retido para compatibilidade com perfis existentes; não é mais oferecido na criação.
   'OVPN_SSL',
   'OVPN_SSL_PROXY',
   'V2RAY',
   'HYSTERIA',
   'SSH_XHTTP',
   'SSH_HCR',
+  'SSH_BHTTP',
 ]);
 
 export const CategorySchema = z.object({

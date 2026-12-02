@@ -16,7 +16,11 @@ class ConfigForm {
         this._element = document.createElement('form')
         this._element.classList.add('d-flex', 'flex-column', 'gap-3')
 
-        this.mode = new ConfigType(Object.values(Mode))
+        const modeOptions = Object.values(Mode)
+        if (config.mode === 'OVPN_SSL' && !modeOptions.includes(config.mode)) {
+            modeOptions.push(config.mode)
+        }
+        this.mode = new ConfigType(modeOptions)
         this.mode.setSelected(config.mode)
 
         this.name = new ConfigName(config.name ?? '')
@@ -197,13 +201,13 @@ class ConfigFormSshXhttp extends ConfigForm {
 }
 
 class ConfigFormSshHcr extends ConfigForm {
-    constructor(config, categories) {
+    constructor(config, categories, payloadLabel = 'Com Payload no SSH_HCR') {
         super(config, categories)
         this.server = new ConfigServer(config?.server?.host || '')
         this.serverPort = new ConfigPort(config?.server?.port || 8080)
         this.sni = new ConfigSni(config?.config_payload?.sni || '', true)
         this.payload = new ConfigPayload(config?.config_payload?.payload || '')
-        this.usePayload = new ConfigUsePayloadHcr(Boolean(config?.config_payload?.payload))
+        this.usePayload = new ConfigUsePayloadHcr(Boolean(config?.config_payload?.payload), payloadLabel)
         this.dns1 = new ConfigDns1(config?.dns_server?.dns1 || '8.8.8.8')
         this.dns2 = new ConfigDns2(config?.dns_server?.dns2 || '8.8.4.4')
         this.username = new ConfigUsername(config?.auth?.username || '')
@@ -248,6 +252,12 @@ class ConfigFormSshHcr extends ConfigForm {
         element.insertBefore(this.udpPort.render(), element.childNodes[9])
         this.setPayloadVisibility()
         return element
+    }
+}
+
+class ConfigFormSshBhttp extends ConfigFormSshHcr {
+    constructor(config, categories) {
+        super(config, categories, 'Com Payload no SSH_BHTTP')
     }
 }
 
@@ -587,6 +597,7 @@ export class ConfigFormFactory {
             SSH_DNSTT: ConfigFormSshDnstt,
             SSH_XHTTP: ConfigFormSshXhttp,
             SSH_HCR: ConfigFormSshHcr,
+            SSH_BHTTP: ConfigFormSshBhttp,
             SSL_DIRECT: ConfigFormSslDirect,
             SSL_PROXY: ConfigFormSslProxy,
             OVPN_PROXY: ConfigFormOpenVPNProxy,
