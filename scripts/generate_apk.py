@@ -9,9 +9,11 @@ import os
 import re
 import shutil
 import shlex
+import struct
 import subprocess
 import sys
 import argparse
+import tempfile
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
@@ -29,6 +31,12 @@ except ImportError:
     HAS_PIL = False
 
 MAX_USER_ID_LENGTH = 128
+FOREGROUND_SPECIAL_USE_SERVICES = {
+    "com.ssh.service.SshVpnService": "VPN tunnel used for SSH transport connections",
+    "com.v2ray.ang.service.V2RayVpnService": "VPN tunnel used for V2Ray transport connections",
+    "com.hysteria.service.HysteriaService": "VPN tunnel used for Hysteria transport connections",
+    "com.hotspot.service.HotSpotService": "Foreground service for user-requested hotspot sharing",
+}
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 _apktool_bin = os.environ.get("APKTOOL_BIN") or shutil.which("apktool") or next((p for p in ("/usr/local/bin/apktool", "/home/ubuntu/tools/apktool") if Path(p).is_file()), None)
@@ -683,6 +691,186 @@ def fix_foreground_service_type(work_dir: Path) -> None:
         )
         manifest.write_text(content, encoding="utf-8")
 
+    content = manifest.read_text(encoding="utf-8")
+    special_permission = "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+    if special_permission not in content:
+        foreground_permission = re.search(
+            r'(<uses-permission\b[^>]*android:name="android\.permission\.FOREGROUND_SERVICE"[^>]*/>)',
+            content,
+        )
+        if not foreground_permission:
+            raise RuntimeError("Manifesto sem a permissão base FOREGROUND_SERVICE.")
+        content = content[:foreground_permission.end()] + (
+            f'\n    <uses-permission android:name="{special_permission}"/>'
+        ) + content[foreground_permission.end():]
+
+    subtype_property = "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+    for service_name, subtype in FOREGROUND_SPECIAL_USE_SERVICES.items():
+        service_pattern = re.compile(
+            rf'(<service\b(?=[^>]*\bandroid:name="{re.escape(service_name)}")[^>]*>)'
+            r'(.*?)'
+            r'(</service>)',
+            re.DOTALL,
+        )
+        service_match = service_pattern.search(content)
+        if not service_match:
+            if service_name == "com.ssh.service.SshVpnService":
+                raise RuntimeError(f"Manifesto sem a declaração de {service_name}.")
+            continue
+
+        service_tag = service_match.group(1)
+        if re.search(r'\bandroid:foregroundServiceType="[^"]*"', service_tag):
+            updated_tag = service_tag
+        else:
+            updated_tag = service_tag[:-1] + ' android:foregroundServiceType="">'
+
+        service_body = service_match.group(2)
+        if subtype_property not in service_body:
+            service_body += (
+                f'\n            <property android:name="{subtype_property}" '
+                f'android:value="{subtype}"/>'
+            )
+        elif not re.search(
+            rf'<property\b(?=[^>]*\bandroid:name="{re.escape(subtype_property)}")'
+            r'(?=[^>]*\bandroid:value="[^"]+")[^>]*/>',
+            service_body,
+        ):
+            raise RuntimeError(f"{service_name} tem propriedade specialUse sem descrição de subtipo.")
+
+        updated_service = updated_tag + service_body + service_match.group(3)
+        content = content[:service_match.start()] + updated_service + content[service_match.end():]
+        if "android:foregroundServiceType" not in updated_tag:
+            raise RuntimeError(f"Manifesto sem foregroundServiceType para {service_name}.")
+
+    if special_permission not in content:
+        raise RuntimeError("Manifesto sem a permissão FOREGROUND_SERVICE_SPECIAL_USE.")
+    manifest.write_text(content, encoding="utf-8")
+
+
+def patch_foreground_service_type_binary(apk_path: Path) -> None:
+    """Set ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE in compiled AXML.
+
+    Apktool's bundled framework may predate the symbolic `specialUse` flag, so
+    compile the rest of the manifest normally and patch the typed integer value.
+    """
+    no_index = 0xFFFFFFFF
+    android_ns = "http://schemas.android.com/apk/res/android"
+    target_services = set(FOREGROUND_SPECIAL_USE_SERVICES)
+
+    def read_length8(blob: bytes, pos: int) -> tuple[int, int]:
+        first = blob[pos]
+        pos += 1
+        if first & 0x80:
+            return (((first & 0x7F) << 8) | blob[pos]), pos + 1
+        return first, pos
+
+    def read_string_pool(blob: bytes, chunk_offset: int, header_size: int) -> tuple[list[int], int, int, bool]:
+        string_count = struct.unpack_from("<I", blob, chunk_offset + 8)[0]
+        flags = struct.unpack_from("<I", blob, chunk_offset + 16)[0]
+        strings_start = struct.unpack_from("<I", blob, chunk_offset + 20)[0]
+        offsets_start = chunk_offset + header_size
+        offsets = [struct.unpack_from("<I", blob, offsets_start + 4 * index)[0] for index in range(string_count)]
+        return offsets, chunk_offset, strings_start, bool(flags & 0x00000100)
+
+    def get_string(blob: bytes, pool: tuple[list[int], int, int, bool], index: int) -> str | None:
+        offsets, pool_offset, strings_start, is_utf8 = pool
+        if index == no_index:
+            return None
+        if index < 0 or index >= len(offsets):
+            raise RuntimeError(f"Índice de string inválido no Manifesto binário: {index}.")
+        pos = pool_offset + strings_start + offsets[index]
+        if is_utf8:
+            _, pos = read_length8(blob, pos)
+            byte_length, pos = read_length8(blob, pos)
+            return blob[pos:pos + byte_length].decode("utf-8")
+        char_length = struct.unpack_from("<H", blob, pos)[0]
+        pos += 2
+        if char_length & 0x8000:
+            char_length = ((char_length & 0x7FFF) << 16) | struct.unpack_from("<H", blob, pos)[0]
+            pos += 2
+        return blob[pos:pos + 2 * char_length].decode("utf-16le")
+
+    def patch_axml(blob: bytes) -> bytes:
+        if len(blob) < 8:
+            raise RuntimeError("Manifesto binário truncado.")
+        root_type, root_header_size, root_size = struct.unpack_from("<HHI", blob, 0)
+        if root_type != 0x0003 or root_size > len(blob):
+            raise RuntimeError("AndroidManifest.xml não está no formato AXML esperado.")
+
+        pool = None
+        offset = root_header_size
+        while offset < root_size:
+            chunk_type, chunk_header_size, chunk_size = struct.unpack_from("<HHI", blob, offset)
+            if chunk_size < chunk_header_size or offset + chunk_size > root_size:
+                raise RuntimeError("Chunk inválido no Manifesto binário.")
+            if chunk_type == 0x0001:
+                pool = read_string_pool(blob, offset, chunk_header_size)
+                break
+            offset += chunk_size
+        if pool is None:
+            raise RuntimeError("Manifesto binário sem string pool.")
+
+        patched = bytearray(blob)
+        patched_services = set()
+        offset = root_header_size
+        while offset < root_size:
+            chunk_type, chunk_header_size, chunk_size = struct.unpack_from("<HHI", blob, offset)
+            if chunk_type == 0x0102:
+                element_name = get_string(blob, pool, struct.unpack_from("<I", blob, offset + 20)[0])
+                attr_start = struct.unpack_from("<H", blob, offset + 24)[0]
+                attr_size = struct.unpack_from("<H", blob, offset + 26)[0]
+                attr_count = struct.unpack_from("<H", blob, offset + 28)[0]
+                if attr_size < 20:
+                    raise RuntimeError("Tamanho de atributo inválido no Manifesto binário.")
+                attrs = []
+                for index in range(attr_count):
+                    attr_offset = offset + 16 + attr_start + index * attr_size
+                    namespace_index, name_index, raw_index = struct.unpack_from("<III", blob, attr_offset)
+                    data_type = blob[attr_offset + 15]
+                    value = struct.unpack_from("<I", blob, attr_offset + 16)[0]
+                    attr_name = get_string(blob, pool, name_index)
+                    raw_value = get_string(blob, pool, raw_index)
+                    typed_string = get_string(blob, pool, value) if data_type == 0x03 else None
+                    attrs.append((attr_offset, get_string(blob, pool, namespace_index), attr_name, raw_value or typed_string, data_type))
+
+                service_name = next((item[3] for item in attrs if item[2] == "name"), None)
+                if element_name == "service" and service_name in target_services:
+                    candidates = [item for item in attrs if item[1] == android_ns and item[2] == "foregroundServiceType"]
+                    if len(candidates) != 1:
+                        raise RuntimeError(f"{service_name} deve declarar exatamente um foregroundServiceType.")
+                    attr_offset = candidates[0][0]
+                    struct.pack_into("<I", patched, attr_offset + 8, no_index)
+                    patched[attr_offset + 15] = 0x11  # TYPE_INT_HEX
+                    struct.pack_into("<I", patched, attr_offset + 16, 0x40000000)
+                    patched_services.add(service_name)
+            offset += chunk_size
+
+        if "com.ssh.service.SshVpnService" not in patched_services:
+            raise RuntimeError("Não foi possível localizar o foregroundServiceType do SshVpnService.")
+        return bytes(patched)
+
+    temporary_path = None
+    try:
+        with zipfile.ZipFile(apk_path, "r") as source:
+            manifest_infos = [item for item in source.infolist() if item.filename == "AndroidManifest.xml"]
+            if len(manifest_infos) != 1:
+                raise RuntimeError("A APK deve conter exatamente um AndroidManifest.xml.")
+            manifest_info = manifest_infos[0]
+            patched_manifest = patch_axml(source.read(manifest_info))
+            fd, temporary_name = tempfile.mkstemp(prefix=f".{apk_path.name}.", suffix=".tmp", dir=apk_path.parent)
+            os.close(fd)
+            temporary_path = Path(temporary_name)
+            with zipfile.ZipFile(temporary_path, "w") as destination:
+                destination.comment = source.comment
+                for item in source.infolist():
+                    payload = patched_manifest if item.filename == "AndroidManifest.xml" else source.read(item)
+                    destination.writestr(item, payload)
+        os.replace(temporary_path, apk_path)
+        print("Manifesto binário: specialUse declarado nos serviços VPN e hotspot.", flush=True)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
 def generate_apk(args: argparse.Namespace) -> Path:
     script_dir = Path(__file__).resolve().parent
     panel_dir = script_dir.parent
@@ -762,6 +950,7 @@ def generate_apk(args: argparse.Namespace) -> Path:
         
         build_cmd.extend([str(work_dir), "-o", str(unsigned_apk)])
         run_command(build_cmd)
+        patch_foreground_service_type_binary(unsigned_apk)
         add_in_app_dex(unsigned_apk)
 
         print("Assinando APK...", flush=True)
