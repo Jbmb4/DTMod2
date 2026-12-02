@@ -108,10 +108,15 @@ def verify_xhttp_runtime(work_dir: Path) -> None:
         raise RuntimeError(f"IDs de recursos XHTTP inconsistentes; regenere a base-xhttp.apk ({details}).")
 
 def verify_hcr_base(apk_path: Path) -> None:
-    """Fail early if the standard base loses the native HCR runtime."""
+    """Fail early if the standard base loses the native HCR or BHTTP runtime."""
     try:
         with zipfile.ZipFile(apk_path) as archive:
             names = set(archive.namelist())
+            dex_blobs = [
+                archive.read(name)
+                for name in names
+                if re.fullmatch(r"classes(?:\d+)?\.dex", name)
+            ]
     except (OSError, zipfile.BadZipFile) as error:
         raise RuntimeError(f"Não foi possível verificar a base HCR: {error}") from error
 
@@ -125,9 +130,11 @@ def verify_hcr_base(apk_path: Path) -> None:
     missing = sorted(required - names)
     if missing:
         raise RuntimeError(
-            "A base padrão não contém o runtime SSH_HCR; arquivos ausentes: "
+            "A base padrão não contém o runtime SSH_HCR/SSH_BHTTP; arquivos ausentes: "
             + ", ".join(missing)
         )
+    if not any(b"SSH_BHTTP" in dex for dex in dex_blobs):
+        raise RuntimeError("A base padrão não reconhece o modo SSH_BHTTP.")
 
 def replace_domains(work_dir: Path, new_domain: str) -> int:
     new_host = new_domain.split(":")[0]
