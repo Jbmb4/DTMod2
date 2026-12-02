@@ -136,6 +136,42 @@ def verify_hcr_base(apk_path: Path) -> None:
     if not any(b"SSH_BHTTP" in dex for dex in dex_blobs):
         raise RuntimeError("A base padrão não reconhece o modo SSH_BHTTP.")
 
+
+def verify_bhttp_runtime(work_dir: Path) -> None:
+    """Validate the SSH_BHTTP route, not only enum/string presence in DEX."""
+    required_files = {
+        "dispatcher": work_dir / "smali/com/ssh/service/SshVpnServiceManager.smali",
+        "factory": work_dir / "smali/ga/a.smali",
+        "marker": work_dir / "smali/ga/Bhttp.smali",
+        "relay": work_dir / "smali_classes7/com/dtunnel/bhttptest/BhttpSocketRelay.smali",
+        "callback": work_dir / "smali_classes7/com/dtunnel/bhttptest/BhttpSocketRelay$ProtectCallback.smali",
+        "manager": work_dir / "smali_classes7/com/dtunnel/bhttptest/BhttpTransportManager.smali",
+        "service": work_dir / "smali/com/ssh/service/SshVpnService.smali",
+    }
+    missing = [name for name, path in required_files.items() if not path.is_file()]
+    if missing:
+        raise RuntimeError("A base não contém os arquivos do fluxo SSH_BHTTP integrado: " + ", ".join(missing))
+
+    texts = {name: path.read_text(encoding="utf-8") for name, path in required_files.items()}
+    checks = {
+        "registro SSH_BHTTP": '"SSH_BHTTP"' in texts["dispatcher"] and "Map;->put" in texts["dispatcher"],
+        "factory cria ga/Bhttp": "new-instance v2, Lga/Bhttp;" in texts["dispatcher"],
+        "factory encaminha para relay loopback BHTTP": "instance-of v4, v4, Lga/Bhttp;" in texts["factory"] and "BhttpTransportManager;->open(Ljava/lang/String;I)I" in texts["factory"] and '"127.0.0.1"' in texts["factory"],
+        "classe de tipo BHTTP": ".class public final Lga/Bhttp;" in texts["marker"] and ".super Lga/b;" in texts["marker"],
+        "relay abre o runtime real h18.r": "Lh18;->r(ILht;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lbu;" in texts["relay"],
+        "relay fecha e copia streams bidirecionais": "getInputStream()Ljava/io/InputStream;" in texts["relay"] and "getOutputStream()Ljava/io/OutputStream;" in texts["relay"] and "->closePair(Ljava/net/Socket;Ljava/net/Socket;)V" in texts["relay"],
+        "callback protege sockets físicos": "Lkotlin/jvm/functions/Function1;" in texts["callback"] and "HcrBridge$SocketProtector;->protect(Ljava/net/Socket;)Z" in texts["callback"],
+        "manager fecha no stop e destroy": texts["service"].count("BhttpTransportManager;->close()V") >= 2,
+    }
+    failed = [name for name, passed in checks.items() if not passed]
+    if failed:
+        raise RuntimeError("Verificação de integração SSH_BHTTP falhou: " + ", ".join(failed))
+
+    static_init = texts["dispatcher"].split(".method static constructor <clinit>()V", 1)[1].split(".end method", 1)[0]
+    if '"SSH_DNSTT"' not in static_init or '"SSH_HCR"' not in static_init:
+        raise RuntimeError("O registro de modos não preserva SSH_DNSTT e SSH_HCR juntos.")
+
+
 def replace_domains(work_dir: Path, new_domain: str) -> int:
     new_host = new_domain.split(":")[0]
     replacements = 0
@@ -313,9 +349,20 @@ def install_in_app_message_provider(work_dir: Path) -> None:
 def add_in_app_dex(unsigned_apk: Path) -> None:
     dex_template = SCRIPT_DIR / "in_app_messages" / "classes7.dex"
     with zipfile.ZipFile(unsigned_apk, "a", compression=zipfile.ZIP_DEFLATED) as archive:
-        if "classes7.dex" in archive.namelist():
-            raise RuntimeError("A APK base já contém classes7.dex; não é seguro substituir esse DEX.")
-        archive.write(dex_template, "classes7.dex")
+        names = set(archive.namelist())
+        dex_numbers = {
+            int(match.group(1) or 1)
+            for name in names
+            if (match := re.fullmatch(r"classes(\d*)\.dex", name))
+        }
+        if 1 not in dex_numbers:
+            raise RuntimeError("A APK reconstruída não contém classes.dex; não é seguro injetar mensagens in-app.")
+        next_number = 2
+        while next_number in dex_numbers:
+            next_number += 1
+        target = f"classes{next_number}.dex"
+        archive.write(dex_template, target)
+        print(f"DEX de mensagens in-app adicionado como {target}.")
 
 def update_dtunnelmod_json(work_dir: Path, new_domain: str) -> None:
     dtunnelmod_json = work_dir / "assets" / "dtunnelmod.json"
@@ -662,6 +709,8 @@ def generate_apk(args: argparse.Namespace) -> Path:
         if not getattr(args, "xhttp", False):
             verify_hcr_base(apk_path)
         run_command([*APKTOOL_CMD, "d", "-f", str(apk_path), "-o", str(work_dir)])
+        if not getattr(args, "xhttp", False):
+            verify_bhttp_runtime(work_dir)
         print("Aplicando domínio, usuário e registro FCM...", flush=True)
         if getattr(args, "xhttp", False):
             verify_xhttp_runtime(work_dir)
