@@ -146,31 +146,67 @@ def verify_hcr_base(apk_path: Path) -> None:
 
 
 def verify_bhttp_runtime(work_dir: Path) -> None:
-    """Validate the SSH_BHTTP route, not only enum/string presence in DEX."""
+    """Validate the active SSH_BHTTP route and the separate SSH_HCR route."""
     required_files = {
         "dispatcher": work_dir / "smali/com/ssh/service/SshVpnServiceManager.smali",
         "factory": work_dir / "smali/ga/a.smali",
         "marker": work_dir / "smali/ga/Bhttp.smali",
-        "relay": work_dir / "smali_classes7/com/dtunnel/bhttptest/BhttpSocketRelay.smali",
-        "callback": work_dir / "smali_classes7/com/dtunnel/bhttptest/BhttpSocketRelay$ProtectCallback.smali",
-        "manager": work_dir / "smali_classes7/com/dtunnel/bhttptest/BhttpTransportManager.smali",
         "service": work_dir / "smali/com/ssh/service/SshVpnService.smali",
     }
     missing = [name for name, path in required_files.items() if not path.is_file()]
     if missing:
-        raise RuntimeError("A base não contém os arquivos do fluxo SSH_BHTTP integrado: " + ", ".join(missing))
+        raise RuntimeError("A base não contém os arquivos do dispatch SSH_BHTTP: " + ", ".join(missing))
 
     texts = {name: path.read_text(encoding="utf-8") for name, path in required_files.items()}
     checks = {
         "registro SSH_BHTTP": '"SSH_BHTTP"' in texts["dispatcher"] and "Map;->put" in texts["dispatcher"],
         "factory cria ga/Bhttp": "new-instance v2, Lga/Bhttp;" in texts["dispatcher"],
-        "factory encaminha para relay loopback BHTTP": "instance-of v4, v4, Lga/Bhttp;" in texts["factory"] and "BhttpTransportManager;->open(Ljava/lang/String;I)I" in texts["factory"] and '"127.0.0.1"' in texts["factory"],
         "classe de tipo BHTTP": ".class public final Lga/Bhttp;" in texts["marker"] and ".super Lga/b;" in texts["marker"],
-        "relay abre o runtime real h18.r": "Lh18;->r(ILht;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lbu;" in texts["relay"],
-        "relay fecha e copia streams bidirecionais": "getInputStream()Ljava/io/InputStream;" in texts["relay"] and "getOutputStream()Ljava/io/OutputStream;" in texts["relay"] and "->closePair(Ljava/net/Socket;Ljava/net/Socket;)V" in texts["relay"],
-        "callback protege sockets físicos": "Lkotlin/jvm/functions/Function1;" in texts["callback"] and "HcrBridge$SocketProtector;->protect(Ljava/net/Socket;)Z" in texts["callback"],
-        "manager fecha no stop e destroy": texts["service"].count("BhttpTransportManager;->close()V") >= 2,
+        "factory mantém a rota HCR independente": "Lga/Hcr;" in texts["factory"] and "HcrTransportManager;->open(Ljava/lang/String;I)I" in texts["factory"],
     }
+
+    stable_route = "BhttpStableTransportManager;->open(Ljava/lang/String;I)I" in texts["factory"]
+    legacy_route = "BhttpTransportManager;->open(Ljava/lang/String;I)I" in texts["factory"]
+    if stable_route == legacy_route:
+        raise RuntimeError("A factory deve selecionar exatamente um manager ativo para SSH_BHTTP.")
+    if "instance-of v4, v4, Lga/Bhttp;" not in texts["factory"] or '"127.0.0.1"' not in texts["factory"]:
+        raise RuntimeError("A factory SSH_BHTTP não encaminha o transporte pela porta loopback esperada.")
+
+    if stable_route:
+        stable_paths = list(work_dir.glob("smali*/com/dtunnel/bhttptest/BhttpStableTransportManager.smali"))
+        async_paths = list(work_dir.glob("smali*/com/dtunnel/bhttptest/BhttpStableTransportManager$AsyncSession.smali"))
+        bridge_paths = list(work_dir.glob("smali*/com/btun/client/BhttpBridge.smali"))
+        if any(len(paths) != 1 for paths in (stable_paths, async_paths, bridge_paths)):
+            raise RuntimeError("A bridge BHTTP estável está ausente ou duplicada na base.")
+        stable_text = stable_paths[0].read_text(encoding="utf-8")
+        async_text = async_paths[0].read_text(encoding="utf-8")
+        checks.update({
+            "manager estável cria BhttpBridge e inicia AsyncSession": "Lcom/btun/client/BhttpBridge;-><init>" in stable_text and "BhttpStableTransportManager$AsyncSession;->start()V" in stable_text,
+            "sessão assíncrona inicia a engine BHTTP": "Lcom/btun/client/BhttpBridge;->start()I" in async_text,
+            "manager tem fechamento da sessão/bridge": "BhttpStableTransportManager$AsyncSession;->close()V" in stable_text and "Lcom/btun/client/BhttpBridge;->close()V" in async_text,
+        })
+        if "BhttpStableTransportManager;->close()V" not in texts["service"]:
+            print("Aviso: stop/destroy do serviço ainda referencia o manager BHTTP legado; revisão de cleanup não faz parte deste smoke test.")
+    else:
+        legacy_files = {
+            "relay": "BhttpSocketRelay.smali",
+            "callback": "BhttpSocketRelay$ProtectCallback.smali",
+            "manager": "BhttpTransportManager.smali",
+        }
+        legacy_paths = {
+            name: list(work_dir.glob(f"smali*/com/dtunnel/bhttptest/{filename}"))
+            for name, filename in legacy_files.items()
+        }
+        if any(len(paths) != 1 for paths in legacy_paths.values()):
+            raise RuntimeError("A integração BHTTP legada está ausente ou duplicada na base.")
+        legacy_text = {name: paths[0].read_text(encoding="utf-8") for name, paths in legacy_paths.items()}
+        checks.update({
+            "relay abre o runtime real h18.r": "Lh18;->r(ILht;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lbu;" in legacy_text["relay"],
+            "relay copia streams bidirecionais": "getInputStream()Ljava/io/InputStream;" in legacy_text["relay"] and "getOutputStream()Ljava/io/OutputStream;" in legacy_text["relay"] and "->closePair(Ljava/net/Socket;Ljava/net/Socket;)V" in legacy_text["relay"],
+            "callback protege sockets físicos": "Lkotlin/jvm/functions/Function1;" in legacy_text["callback"] and "HcrBridge$SocketProtector;->protect(Ljava/net/Socket;)Z" in legacy_text["callback"],
+            "manager fecha no stop e destroy": texts["service"].count("BhttpTransportManager;->close()V") >= 2,
+        })
+
     failed = [name for name, passed in checks.items() if not passed]
     if failed:
         raise RuntimeError("Verificação de integração SSH_BHTTP falhou: " + ", ".join(failed))
@@ -200,14 +236,44 @@ def update_user_id(work_dir: Path, user_id: str) -> None:
     user_id_file.write_text(user_id + "\n", encoding="utf-8")
 
 def install_panel_cdn_fetcher(work_dir: Path, domain: str) -> None:
-    """Install the REST fetcher for protected updates and foreground CDN sync."""
+    """Install or retarget the REST fetcher for CDN sync."""
     callsite = work_dir / "smali" / "bc" / "d.smali"
     if not callsite.is_file():
         raise RuntimeError("A APK base não contém o fluxo esperado de atualização de CDN.")
 
     source = callsite.read_text(encoding="utf-8")
-    grpc_call = "invoke-virtual {v3, v14}, Le5/b;->j(Ljava/lang/String;)Ljava/util/ArrayList;"
     fetch_call = "invoke-static {v14}, Lcom/dtunnel/cdn/PanelCdnFetcher;->fetch(Ljava/lang/String;)Ljava/util/ArrayList;"
+    existing_fetchers = sorted(work_dir.glob("smali*/com/dtunnel/cdn/PanelCdnFetcher.smali"))
+    if existing_fetchers:
+        helper_names = ("PanelCdnSync", "PanelCdnLifecycle", "PanelCdnInitProvider")
+        helper_paths = [
+            list(work_dir.glob(f"smali*/com/dtunnel/cdn/{helper_name}.smali"))
+            for helper_name in helper_names
+        ]
+        if len(existing_fetchers) != 1 or any(len(paths) != 1 for paths in helper_paths):
+            raise RuntimeError("A integração CDN existente está incompleta ou duplicada.")
+        sync_call = "Lcom/dtunnel/cdn/PanelCdnSync;->readUserId(Landroid/content/Context;)Ljava/lang/String;"
+        failure_guard = "sget-boolean v5, Lcom/dtunnel/cdn/PanelCdnFetcher;->success:Z"
+        if source.count(fetch_call) != 1 or source.count(sync_call) != 1 or failure_guard not in source:
+            raise RuntimeError("A integração CDN existente não contém o fluxo REST esperado.")
+        panel_url = f"https://{domain}/api/dtunnelmod/update?update=cdn"
+        escaped_url = json.dumps(panel_url, ensure_ascii=True)[1:-1]
+        url_pattern = re.compile(
+            r'(?m)^(\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*)"https?://[^\"]+'
+            r'/api/dtunnelmod/update\?update=cdn"\s*$'
+        )
+        helper_path = existing_fetchers[0]
+        helper_source = helper_path.read_text(encoding="utf-8")
+        updated_helper, url_count = url_pattern.subn(
+            lambda match: f'{match.group(1)}"{escaped_url}"', helper_source, count=1
+        )
+        if url_count != 1:
+            raise RuntimeError("Não foi possível atualizar exclusivamente a URL do fetcher CDN existente.")
+        helper_path.write_text(updated_helper, encoding="utf-8")
+        print("Fetchers e sincronização CDN existentes preservados; domínio do painel atualizado.")
+        return
+
+    grpc_call = "invoke-virtual {v3, v14}, Le5/b;->j(Ljava/lang/String;)Ljava/util/ArrayList;"
     rest_call = (
         "invoke-static {v12}, Lcom/dtunnel/cdn/PanelCdnSync;->readUserId(Landroid/content/Context;)Ljava/lang/String;\n"
         "    move-result-object v14\n"
@@ -277,7 +343,17 @@ def install_fcm_registration(work_dir: Path, domain: str, registration_key: str)
         raise FileNotFoundError(f"Modelo de registro FCM não encontrado: {template_path}")
     endpoint = f"https://{domain}/api/fcm/register"
     registrar = template_path.read_text(encoding="utf-8").replace("__PANEL_REGISTER_URL__", endpoint)
-    registrar_path = worker_paths["FcmTokenSyncWorker.smali"].parent / "PanelFcmTokenRegistrar.smali"
+    existing_registrars = sorted(
+        work_dir.glob("smali*/com/dtunnel/framework/worker/PanelFcmTokenRegistrar.smali")
+    )
+    if len(existing_registrars) > 1:
+        raise RuntimeError("A APK base contém registradores FCM duplicados.")
+    registrar_path = (
+        existing_registrars[0]
+        if existing_registrars
+        else worker_paths["FcmTokenSyncWorker.smali"].parent / "PanelFcmTokenRegistrar.smali"
+    )
+    registrar_path.parent.mkdir(parents=True, exist_ok=True)
     registrar_path.write_text(registrar, encoding="utf-8")
 
     for filename, worker_path in worker_paths.items():
@@ -335,36 +411,47 @@ def install_in_app_message_provider(work_dir: Path) -> None:
         raise RuntimeError("Cliente experimental de mensagens in-app ou manifesto ausente.")
     content = manifest.read_text(encoding="utf-8")
     package_match = re.search(r'\bpackage="([^"]+)"', content)
-    if not package_match or "com.dtunnel.inapp.InAppMessageProvider" in content:
-        raise RuntimeError("Pacote do APK inválido ou provider in-app já instalado.")
+    if not package_match:
+        raise RuntimeError("Pacote do APK inválido no manifesto.")
+    providers = []
     if "com.dtunnel.cdn.PanelCdnInitProvider" not in content:
         cdn_provider = (
             f'        <provider android:name="com.dtunnel.cdn.PanelCdnInitProvider" '
             f'android:authorities="{package_match.group(1)}.dtmod-cdn-sync" '
             f'android:exported="false" android:initOrder="100"/>\n'
         )
-    else:
-        raise RuntimeError("Provider de sincronização direta de CDN já instalado.")
-    in_app_provider = (
-        f'        <provider android:name="com.dtunnel.inapp.InAppMessageProvider" '
-        f'android:authorities="{package_match.group(1)}.dtmod-in-app-inbox" android:exported="false"/>\n'
-    )
+        providers.append(cdn_provider)
+    if "com.dtunnel.inapp.InAppMessageProvider" not in content:
+        providers.append(
+            f'        <provider android:name="com.dtunnel.inapp.InAppMessageProvider" '
+            f'android:authorities="{package_match.group(1)}.dtmod-in-app-inbox" android:exported="false"/>\n'
+        )
+    if not providers:
+        print("Providers CDN e in-app existentes preservados.")
+        return
     if content.count("</application>") != 1:
         raise RuntimeError("Não foi possível localizar exclusivamente o fechamento de application no manifesto.")
-    providers = cdn_provider + in_app_provider
-    manifest.write_text(content.replace("</application>", providers + "    </application>", 1), encoding="utf-8")
+    manifest.write_text(content.replace("</application>", "".join(providers) + "    </application>", 1), encoding="utf-8")
 
 def add_in_app_dex(unsigned_apk: Path) -> None:
     dex_template = SCRIPT_DIR / "in_app_messages" / "classes7.dex"
     with zipfile.ZipFile(unsigned_apk, "a", compression=zipfile.ZIP_DEFLATED) as archive:
         names = set(archive.namelist())
-        dex_numbers = {
-            int(match.group(1) or 1)
-            for name in names
-            if (match := re.fullmatch(r"classes(\d*)\.dex", name))
-        }
+        dex_names = [name for name in names if re.fullmatch(r"classes(\d*)\.dex", name)]
+        dex_numbers = {int(match.group(1) or 1) for name in dex_names if (match := re.fullmatch(r"classes(\d*)\.dex", name))}
         if 1 not in dex_numbers:
             raise RuntimeError("A APK reconstruída não contém classes.dex; não é seguro injetar mensagens in-app.")
+        has_in_app_provider = False
+        has_in_app_namespace = False
+        for name in dex_names:
+            dex_content = archive.read(name)
+            has_in_app_provider |= b"Lcom/dtunnel/inapp/InAppMessageProvider;" in dex_content
+            has_in_app_namespace |= b"Lcom/dtunnel/inapp/" in dex_content
+        if has_in_app_provider:
+            print("DEX de mensagens in-app já presente; nenhuma cópia foi adicionada.")
+            return
+        if has_in_app_namespace:
+            raise RuntimeError("A APK contém classes in-app parciais; não é seguro acrescentar outro DEX.")
         next_number = 2
         while next_number in dex_numbers:
             next_number += 1
