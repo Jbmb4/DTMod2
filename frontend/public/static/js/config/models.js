@@ -13,6 +13,7 @@ const Mode = {
     HYSTERIA: 'HYSTERIA',
     SSH_XHTTP: 'SSH_XHTTP',
     SSH_HCR: 'SSH_HCR',
+    SSH_BTUN: 'SSH_BTUN',
 }
 
 const Status = {

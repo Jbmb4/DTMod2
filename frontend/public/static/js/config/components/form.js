@@ -261,6 +261,12 @@ class ConfigFormSshBhttp extends ConfigFormSshHcr {
     }
 }
 
+class ConfigFormSshBtun extends ConfigFormSshHcr {
+    constructor(config, categories) {
+        super(config, categories, 'Com Payload no SSH_BTUN')
+    }
+}
+
 class ConfigFormSshDnstt extends ConfigForm {
   constructor(config, categories) {
     super(config, categories);
@@ -598,6 +604,7 @@ export class ConfigFormFactory {
             SSH_XHTTP: ConfigFormSshXhttp,
             SSH_HCR: ConfigFormSshHcr,
             SSH_BHTTP: ConfigFormSshBhttp,
+            SSH_BTUN: ConfigFormSshBtun,
             SSL_DIRECT: ConfigFormSslDirect,
             SSL_PROXY: ConfigFormSslProxy,
             OVPN_PROXY: ConfigFormOpenVPNProxy,

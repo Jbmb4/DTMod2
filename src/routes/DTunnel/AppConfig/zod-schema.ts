@@ -15,6 +15,7 @@ const mode = z.enum([
   'SSH_XHTTP',
   'SSH_HCR',
   'SSH_BHTTP',
+  'SSH_BTUN',
 ]);
 
 export const CategorySchema = z.object({
@@ -80,7 +81,7 @@ export const AppConfigSchema = z.object({
   hy_up_mbps: z.number().optional().nullable(),
   hy_down_mbps: z.number().optional().nullable(),
   hy_version: z.number().optional().nullable(),
-  // NONE is used by plain transports such as SSH_XHTTP, SSH_HCR or SSH_BHTTP.
+  // NONE is used by plain transports such as SSH_XHTTP, SSH_HCR, SSH_BHTTP or SSH_BTUN.
   tls_version: z.enum(['TLSv1.3', 'TLSv1.2', 'TLSv1.1', 'NONE']).optional().nullable(),
   udp_ports: z.array(z.number()).optional().nullable(),
   url_check_user: z.string(),
