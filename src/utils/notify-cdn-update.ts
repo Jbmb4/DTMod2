@@ -6,11 +6,19 @@ export function buildCdnUpdateMessage(token: string) {
   return { token, data: { action: 'CDN_UPDATE' } };
 }
 
-/** Notifica os APKs registrados para que recarreguem as CDNs do painel. */
-export async function notifyCdnUpdate(userId: string, logger: FastifyBaseLogger): Promise<void> {
+export function buildAppConfigUpdateMessage(token: string) {
+  return { token, data: { action: 'APP_CONFIG_UPDATE' } };
+}
+
+async function notifyAppUpdate(
+  userId: string,
+  action: 'CDN_UPDATE' | 'APP_CONFIG_UPDATE',
+  logger: FastifyBaseLogger,
+  target: string,
+): Promise<void> {
   try {
     if (!isFirebaseConfigured()) {
-      logger.warn('CDN alterada, mas o Firebase Messaging não está configurado para sincronização imediata.');
+      logger.warn(`${target} alterada, mas o Firebase Messaging não está configurado para sincronização imediata.`);
       return;
     }
 
@@ -23,7 +31,8 @@ export async function notifyCdnUpdate(userId: string, logger: FastifyBaseLogger)
     const deliveries = await Promise.all(
       devices.map(async ({ token }) => {
         try {
-          await sendFirebaseDataMessage(buildCdnUpdateMessage(token));
+          const message = action === 'CDN_UPDATE' ? buildCdnUpdateMessage(token) : buildAppConfigUpdateMessage(token);
+          await sendFirebaseDataMessage(message);
           return true;
         } catch {
           return false;
@@ -34,11 +43,21 @@ export async function notifyCdnUpdate(userId: string, logger: FastifyBaseLogger)
     if (failed > 0) {
       logger.warn(
         { failed, total: devices.length },
-        'Não foi possível sincronizar CDN com todos os dispositivos registrados.'
+        `Não foi possível sincronizar ${target} com todos os dispositivos registrados.`
       );
     }
   } catch {
-    // A falha de push não deve desfazer uma CDN já salva no painel.
-    logger.warn('Falha ao iniciar a sincronização de CDN com os dispositivos.');
+    // A falha de push não deve desfazer dados já salvos no painel.
+    logger.warn(`Falha ao iniciar a sincronização de ${target} com os dispositivos.`);
   }
+}
+
+/** Notifica os APKs registrados para que recarreguem as CDNs do painel. */
+export async function notifyCdnUpdate(userId: string, logger: FastifyBaseLogger): Promise<void> {
+  await notifyAppUpdate(userId, 'CDN_UPDATE', logger, 'CDN');
+}
+
+/** Notifica os APKs registrados para que recarreguem as configurações do painel. */
+export async function notifyAppConfigUpdate(userId: string, logger: FastifyBaseLogger): Promise<void> {
+  await notifyAppUpdate(userId, 'APP_CONFIG_UPDATE', logger, 'configuração do aplicativo');
 }

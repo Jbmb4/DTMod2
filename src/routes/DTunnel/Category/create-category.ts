@@ -3,6 +3,7 @@ import prisma from '../../../config/prisma-client';
 import SafeCallback from '../../../utils/safe-callback';
 import Authentication from '../../../middlewares/authentication';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
+import { notifyAppConfigUpdate } from '../../../utils/notify-cdn-update';
 
 export default {
   url: '/category',
@@ -36,6 +37,7 @@ export default {
       });
     });
 
+    await notifyAppConfigUpdate(req.user.id, req.log);
     reply.status(201).send({ category_id: category.id });
   },
 } as RouteOptions;

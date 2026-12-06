@@ -1,7 +1,7 @@
 import { strict as assert } from 'assert';
 import { formatCdnResponse } from '../src/routes/api/get-cdn';
 import { resolveUpdateRequestData } from '../src/routes/api/update-api';
-import { buildCdnUpdateMessage } from '../src/utils/notify-cdn-update';
+import { buildAppConfigUpdateMessage, buildCdnUpdateMessage } from '../src/utils/notify-cdn-update';
 
 const cdns = [
   { id: 'cdn-1', name: 'Front-1', url: 'front-1.example.test' },
@@ -22,5 +22,9 @@ assert.deepEqual(buildCdnUpdateMessage('device-token'), {
   token: 'device-token',
   data: { action: 'CDN_UPDATE' },
 });
+assert.deepEqual(buildAppConfigUpdateMessage('device-token'), {
+  token: 'device-token',
+  data: { action: 'APP_CONFIG_UPDATE' },
+});
 
-console.log('Contrato CDN da API e evento FCM validados.');
+console.log('Contrato CDN/configuração da API e ações FCM validados.');

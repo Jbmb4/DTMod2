@@ -3,6 +3,7 @@ import prisma from '../../../config/prisma-client';
 import SafeCallback from '../../../utils/safe-callback';
 import Authentication from '../../../middlewares/authentication';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
+import { notifyAppConfigUpdate } from '../../../utils/notify-cdn-update';
 
 const paramsSchema = z.object({
   id: z.string(),
@@ -39,6 +40,7 @@ export default {
       });
     });
 
+    await notifyAppConfigUpdate(req.user.id, req.log);
     reply.status(204).send();
   },
 } as RouteOptions;

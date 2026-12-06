@@ -5,6 +5,7 @@ import Authentication from '../../../middlewares/authentication';
 import { ConvertFromHexAARRGGBB } from '../../../utils/convert-color';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import { AppConfigImport, CategorySchema, getDateCreateAppConfig } from './zod-schema';
+import { notifyAppConfigUpdate } from '../../../utils/notify-cdn-update';
 
 export default {
   url: '/app_config/import',
@@ -74,6 +75,7 @@ export default {
       });
     });
 
+    await notifyAppConfigUpdate(req.user.id, req.log);
     reply.status(201).send({ status: 200 });
   },
 } as RouteOptions;

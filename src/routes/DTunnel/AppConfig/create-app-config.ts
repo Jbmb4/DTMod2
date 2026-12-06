@@ -3,6 +3,7 @@ import SafeCallback from '../../../utils/safe-callback';
 import Authentication from '../../../middlewares/authentication';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import { AppConfigSchema, getDateCreateAppConfig } from './zod-schema';
+import { notifyAppConfigUpdate } from '../../../utils/notify-cdn-update';
 
 export default {
   url: '/config',
@@ -34,6 +35,7 @@ export default {
       });
     });
 
+    await notifyAppConfigUpdate(req.user.id, req.log);
     reply.status(201).send({ status: 201, config_id: config.id });
   },
 } as RouteOptions;
