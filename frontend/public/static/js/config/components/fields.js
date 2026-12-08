@@ -227,7 +227,7 @@ export class ConfigXhttpPath extends TextFiled {
 
     validate() {
         const value = this.getValue()
-        if (!value || value === '/') {
+        if (!value) {
             throw new Error('Defina um PATH XHTTP válido para configuração')
         }
     }
@@ -328,6 +328,15 @@ export class ConfigV2ray extends TextAreaFiled {
         super()
         this._element.value = payload
         this._label.innerText = 'V2RAY'
+    }
+
+    render() {
+        const element = super.render()
+        const hint = document.createElement('small')
+        hint.classList.add('form-text', 'text-muted')
+        hint.innerText = 'VLESS/VMess aceita Xray XHTTP: streamSettings.network = "xhttp" e xhttpSettings com host, path e mode.'
+        element.appendChild(hint)
+        return element
     }
 
     validate() {

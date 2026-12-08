@@ -90,6 +90,10 @@ def verify_xhttp_runtime(work_dir: Path) -> None:
     if missing or not dispatch_present:
         raise RuntimeError("A APK base não contém o runtime XHTTP integrado corretamente.")
 
+    notice = work_dir / "assets/xhttp-runtime-notice.txt"
+    if not notice.is_file() or "GNU General Public License v3.0 or later" not in notice.read_text(encoding="utf-8"):
+        raise RuntimeError("A APK XHTTP deve incluir o aviso de licença do runtime incorporado.")
+
     # O runtime usa os nomes antigos nos campos R$string, mas esses campos
     # precisam apontar para os IDs dos recursos xhttp_* da base hospedeira.
     public_xml = work_dir / "res/values/public.xml"
@@ -988,6 +992,12 @@ def generate_apk(args: argparse.Namespace) -> Path:
             verify_bhttp_runtime(work_dir)
         print("Aplicando domínio, usuário e registro FCM...", flush=True)
         if getattr(args, "xhttp", False):
+            notice_source = script_dir / "base_xhttp_decoded/assets/xhttp-runtime-notice.txt"
+            if not notice_source.is_file():
+                raise RuntimeError("Aviso de licença do runtime XHTTP ausente no repositório.")
+            notice_target = work_dir / "assets/xhttp-runtime-notice.txt"
+            notice_target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(notice_source, notice_target)
             verify_xhttp_runtime(work_dir)
 
         replace_domains(work_dir, args.domain)

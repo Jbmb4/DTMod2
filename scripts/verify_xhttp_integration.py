@@ -16,6 +16,10 @@ SOURCE_ASSERTIONS = {
         "SSH_XHTTP",
         "'NONE'",
     ),
+    ROOT / "frontend/public/static/js/config/components/fields.js": (
+        'streamSettings.network = "xhttp"',
+        "xhttpSettings com host, path e mode.",
+    ),
     ROOT / "src/routes/DTunnel/AppConfig/zod-schema.ts": (
         "'SSH_XHTTP'",
         "'NONE'",
@@ -23,6 +27,11 @@ SOURCE_ASSERTIONS = {
     ROOT / "scripts/generate_apk.py": (
         "verify_xhttp_runtime",
         "XHttpLauncher;->start",
+        "xhttp-runtime-notice.txt",
+    ),
+    ROOT / "scripts/base_xhttp_decoded/assets/xhttp-runtime-notice.txt": (
+        "SocksRevive-XHTTP-DEMO",
+        "GNU General Public License v3.0 or later",
     ),
     ROOT / "scripts/xhttp-smali/XHttpLauncher.smali": (
         "xhttpPath",
@@ -79,6 +88,11 @@ SOURCE_ASSERTIONS = {
         "hostStopReceiverRegistered",
         "SSH_XHTTP",
     ),
+    ROOT / "docs/XHTTP.md": (
+        "## SSH_XHTTP e Xray XHTTP (SplitHTTP) são modos distintos",
+        '"network": "xhttp"',
+        "Xray XHTTP",
+    ),
     ROOT / "scripts/xhttp-res/strings.xml": (
         "channel_name_background",
         "state_starting",
@@ -96,7 +110,6 @@ SOURCE_ASSERTIONS = {
 
 ZIP_MEMBERS = {
     "classes3.dex",
-    "assets/xhttp-runtime-notice.txt",
     "lib/arm64-v8a/libconscrypt_jni.so",
     "lib/armeabi-v7a/libconscrypt_jni.so",
 }
@@ -110,6 +123,10 @@ DEX_MARKERS = (
     b"com/dtunnel/xhttp/XHttpLauncher",
     b"com/dragonssh/xhttpdemo/core/XHttpSshService",
     b"com/dragonssh/xhttpdemo/core/tunnel/XHttpProxy",
+    b"XhttpSettingsBean",
+    b"xhttpSettings",
+    b"getXhttpSettings",
+    b"setXhttpSettings",
 
     b"org/conscrypt/CryptoUpcalls",
     b"SSH_XHTTP",
@@ -129,6 +146,12 @@ APK_TEXT_MARKERS = (
     b"xhttp_pdnsd_local",
 )
 
+XRAY_NATIVE_MARKERS = (
+    b"github.com/xtls/xray-core/transport/internet/splithttp",
+    b"XHTTP is dialing to %s",
+    b"XHTTP is downloading from %s",
+)
+
 
 def verify_source() -> list[str]:
     failures: list[str] = []
@@ -140,6 +163,9 @@ def verify_source() -> list[str]:
         for marker in markers:
             if marker not in content:
                 failures.append(f"marcador ausente em {path.relative_to(ROOT)}: {marker}")
+    path_field = ROOT / "frontend/public/static/js/config/components/fields.js"
+    if path_field.is_file() and "if (!value || value === '/')" in path_field.read_text(encoding="utf-8"):
+        failures.append("o formulário SSH_XHTTP não deve rejeitar o path raiz `/`")
     return failures
 
 
@@ -171,6 +197,15 @@ def verify_apk() -> list[str]:
         for marker in APK_TEXT_MARKERS:
             if not contains_android_string(apk_text, marker):
                 failures.append(f"marcador de manifesto/recurso ausente: {marker.decode()}")
+
+        native_core = "lib/arm64-v8a/libgojni.so"
+        if native_core not in members:
+            failures.append(f"biblioteca Xray ausente: {native_core}")
+        else:
+            native_content = apk.read(native_core)
+            for marker in XRAY_NATIVE_MARKERS:
+                if marker not in native_content:
+                    failures.append(f"marcador Xray SplitHTTP ausente: {marker.decode()}")
     return failures
 
 
