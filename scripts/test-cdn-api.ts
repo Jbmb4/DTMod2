@@ -18,6 +18,25 @@ assert.deepEqual(
   resolveUpdateRequestData({ token: 'legacy-user-id', update: 'cdn' }, {}),
   { password: undefined, token: 'legacy-user-id', update: 'cdn' },
 );
+assert.deepEqual(
+  resolveUpdateRequestData(
+    {
+      'dtunnel-token': 'xhttp-user-id',
+      'dtunnel-update': 'app_config',
+      'user-agent': 'Dalvik/2.1.0 (Linux; Android; SSH_XHTTP)',
+    },
+    {},
+  ),
+  { password: undefined, token: 'xhttp-user-id', update: 'app_config' },
+);
+assert.deepEqual(
+  resolveUpdateRequestData({ authorization: 'Bearer xhttp-user-id', version: 'app_config' }, {}),
+  { password: undefined, token: 'xhttp-user-id', update: 'app_config' },
+);
+assert.deepEqual(
+  resolveUpdateRequestData({ 'dtunnel-token': 'xhttp-user-id' }, { update: 'app_layout' }),
+  { password: undefined, token: 'xhttp-user-id', update: 'app_layout' },
+);
 assert.deepEqual(buildCdnUpdateMessage('device-token'), {
   token: 'device-token',
   data: { action: 'CDN_UPDATE' },

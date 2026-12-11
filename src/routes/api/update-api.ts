@@ -9,7 +9,7 @@ import { hasActiveUserAccess } from '../../utils/user-access';
 
 const headerSchema = z.object({
   password: z.string().optional(),
-  token: z.string(),
+  token: z.string().min(1),
   update: z.enum(['cdn', 'category', 'app_config', 'app_layout', 'app_text']),
   //'user-agent': z.literal('DTunnelMod ()'),
 });
@@ -36,8 +36,12 @@ export function resolveUpdateRequestData(
   const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   return {
     password: headerString(headers.password),
-    token: headerString(headers.token) || bearerToken,
-    update: headerString(headers.update) || headerString(query.update),
+    token: headerString(headers.token) || headerString(headers['dtunnel-token']) || bearerToken,
+    update:
+      headerString(headers.update) ||
+      headerString(headers['dtunnel-update']) ||
+      headerString(headers.version) ||
+      headerString(query.update),
   };
 }
 
@@ -48,7 +52,9 @@ export default {
     const query = req.query as Record<string, unknown>;
     const requestData = resolveUpdateRequestData(req.headers, query);
     const { success, data } = headerSchema.safeParse(requestData);
-    if (!success) return reply.send();
+    if (!success) {
+      return reply.status(400).send({ success: false, message: 'Cabeçalhos de atualização inválidos.' });
+    }
 
     const user_id = data.token;
     if (!(await hasActiveUserAccess(user_id))) {
