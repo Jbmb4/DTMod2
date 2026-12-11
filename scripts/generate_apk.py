@@ -17,6 +17,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
+from connection_notification_actions import install_connection_notification_actions
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -1034,6 +1035,7 @@ def generate_apk(args: argparse.Namespace) -> Path:
         update_user_id(work_dir, args.user_id)
         install_panel_cdn_fetcher(work_dir, args.domain)
         install_fcm_registration(work_dir, args.domain, registration_key)
+        install_connection_notification_actions(work_dir)
         update_dtunnelmod_json(work_dir, args.domain)
         
         if args.name:
