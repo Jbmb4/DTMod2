@@ -149,6 +149,34 @@ def verify_hcr_base(apk_path: Path) -> None:
         raise RuntimeError("A base padrão não reconhece o modo SSH_BHTTP.")
 
 
+def verify_embedded_xhttp_base(apk_path: Path) -> None:
+    """Fail early if the unified base does not contain its embedded SSH_XHTTP runtime."""
+    markers = (
+        b"SSH_XHTTP",
+        b"xhttpHost",
+        b"xhttpPath",
+        b"XHttpSshService",
+        b"com/dragonssh/xhttpdemo",
+    )
+    try:
+        with zipfile.ZipFile(apk_path) as archive:
+            dex_blobs = [
+                archive.read(name)
+                for name in archive.namelist()
+                if re.fullmatch(r"classes(?:\d+)?\.dex", name)
+            ]
+    except (OSError, zipfile.BadZipFile) as error:
+        raise RuntimeError(f"Não foi possível verificar o runtime XHTTP da base unificada: {error}") from error
+
+    combined_dex = b"".join(dex_blobs)
+    missing = [marker.decode("ascii") for marker in markers if marker not in combined_dex]
+    if missing:
+        raise RuntimeError(
+            "A base padrão unificada não contém o runtime SSH_XHTTP esperado; marcadores ausentes: "
+            + ", ".join(missing)
+        )
+
+
 def verify_bhttp_runtime(work_dir: Path) -> None:
     """Validate the active SSH_BHTTP route and the separate SSH_HCR route."""
     required_files = {
@@ -985,19 +1013,21 @@ def generate_apk(args: argparse.Namespace) -> Path:
 
     try:
         print(f"Decompilando APK base ({base_filename})... Isso pode levar alguns minutos.", flush=True)
-        if not getattr(args, "xhttp", False):
+        is_legacy_xhttp_base = getattr(args, "xhttp", False)
+        if not is_legacy_xhttp_base:
             verify_hcr_base(apk_path)
+            verify_embedded_xhttp_base(apk_path)
         run_command([*APKTOOL_CMD, "d", "-f", str(apk_path), "-o", str(work_dir)])
-        if not getattr(args, "xhttp", False):
+        if not is_legacy_xhttp_base:
             verify_bhttp_runtime(work_dir)
         print("Aplicando domínio, usuário e registro FCM...", flush=True)
-        if getattr(args, "xhttp", False):
-            notice_source = script_dir / "base_xhttp_decoded/assets/xhttp-runtime-notice.txt"
-            if not notice_source.is_file():
-                raise RuntimeError("Aviso de licença do runtime XHTTP ausente no repositório.")
-            notice_target = work_dir / "assets/xhttp-runtime-notice.txt"
-            notice_target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(notice_source, notice_target)
+        notice_source = script_dir / "base_xhttp_decoded/assets/xhttp-runtime-notice.txt"
+        if not notice_source.is_file():
+            raise RuntimeError("Aviso de licença do runtime XHTTP ausente no repositório.")
+        notice_target = work_dir / "assets/xhttp-runtime-notice.txt"
+        notice_target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(notice_source, notice_target)
+        if is_legacy_xhttp_base:
             verify_xhttp_runtime(work_dir)
 
         replace_domains(work_dir, args.domain)
@@ -1017,8 +1047,7 @@ def generate_apk(args: argparse.Namespace) -> Path:
         if args.package:
             update_manifest_package(work_dir, args.package)
             
-        if args.version_name or args.version_code:
-            update_version(work_dir, args.version_name, args.version_code)
+        update_version(work_dir, args.version_name or "3.0.9", args.version_code or "22")
 
         install_in_app_message_provider(work_dir)
         fix_foreground_service_type(work_dir)

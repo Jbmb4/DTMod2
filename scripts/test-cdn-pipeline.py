@@ -163,6 +163,23 @@ class FcmRegistrationRegressionTest(unittest.TestCase):
         self.assertIn("deviceCount: 0", source)
         self.assertIn("Não há dispositivos registrados", source)
 
+    def test_apk_generator_exposes_one_unified_base_and_next_version(self) -> None:
+        root = SCRIPT_DIR.parent
+        modal = (root / "frontend" / "public" / "static" / "js" / "app_config" / "modals" / "apkDownload.js").read_text(encoding="utf-8")
+        route = (root / "src" / "routes" / "DTunnel" / "apk-generate.ts").read_text(encoding="utf-8")
+        generator = (SCRIPT_DIR / "generate_apk.py").read_text(encoding="utf-8")
+        self.assertIn("Versão Base", modal)
+        self.assertIn("Padrão", modal)
+        self.assertIn("SSH_XHTTP, SSH_HCR e SSH_BHTTP", modal)
+        self.assertNotIn("base_xhttp", modal)
+        self.assertNotIn("base_version:", modal)
+        self.assertIn("DEFAULT_APK_VERSION_NAME = '3.0.9'", route)
+        self.assertIn("DEFAULT_APK_VERSION_CODE = '22'", route)
+        self.assertNotIn("args.push('--xhttp')", route)
+        self.assertIn('args.version_name or "3.0.9"', generator)
+        self.assertIn('args.version_code or "22"', generator)
+        self.assertIn("verify_embedded_xhttp_base(apk_path)", generator)
+
 
 if __name__ == "__main__":
     unittest.main()

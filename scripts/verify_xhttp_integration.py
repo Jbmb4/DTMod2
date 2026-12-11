@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import sys
+import re
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_APK = ROOT / "scripts/base_xhttp.apk"
+UNIFIED_BASE_APK = ROOT / "scripts/base.apk"
 
 SOURCE_ASSERTIONS = {
     ROOT / "frontend/public/static/js/config/components/form.js": (
@@ -209,8 +211,22 @@ def verify_apk() -> list[str]:
     return failures
 
 
+def verify_unified_base() -> list[str]:
+    failures: list[str] = []
+    if not UNIFIED_BASE_APK.is_file():
+        return [f"base padrão unificada ausente: {UNIFIED_BASE_APK}"]
+
+    with zipfile.ZipFile(UNIFIED_BASE_APK) as apk:
+        dex_names = [name for name in apk.namelist() if re.fullmatch(r"classes(?:\d+)?\.dex", name)]
+        dex_content = b"".join(apk.read(name) for name in dex_names)
+        for marker in (b"SSH_XHTTP", b"xhttpHost", b"xhttpPath", b"XHttpSshService", b"SSH_BHTTP"):
+            if marker not in dex_content:
+                failures.append(f"marcador ausente na base padrão unificada: {marker.decode()}")
+    return failures
+
+
 def main() -> None:
-    failures = verify_source() + verify_apk()
+    failures = verify_source() + verify_apk() + verify_unified_base()
     if failures:
         print("Falha na verificação XHTTP:", file=sys.stderr)
         for failure in failures:

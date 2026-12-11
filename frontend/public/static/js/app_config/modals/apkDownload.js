@@ -49,15 +49,14 @@ class ApkDownloadModal {
 
                     <div class="mb-3">
                         <label class="form-label small text-secondary">Versão Base</label>
-                        <div class="btn-group w-100" role="group">
-                            <input type="radio" class="btn-check" name="base_version" id="base_standard" value="standard" checked>
-                            <label class="btn btn-outline-primary" for="base_standard">Padrão (SSH_HCR / SSH_BHTTP)</label>
-                            
-                            <input type="radio" class="btn-check" name="base_version" id="base_xhttp" value="xhttp">
-                            <label class="btn btn-outline-primary" for="base_xhttp">XHTTP</label>
-                        </div>
-                        <div class="form-text text-warning small mt-2">
-                            Use a base Padrão para perfis <code>SSH_HCR</code> ou <code>SSH_BHTTP</code>. A base XHTTP não inclui esses runtimes.
+                        <div class="card bg-dark border-primary" role="radio" aria-checked="true" aria-label="Versão Base Padrão">
+                            <div class="card-body p-3 d-flex align-items-center">
+                                <i class="bi bi-check-circle-fill text-primary me-2" aria-hidden="true"></i>
+                                <div>
+                                    <div class="fw-semibold">Padrão</div>
+                                    <div class="form-text small">Compatível com SSH_XHTTP, SSH_HCR e SSH_BHTTP</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -73,11 +72,11 @@ class ApkDownloadModal {
                             <div class="row">
                                 <div class="col-6">
                                     <label class="form-label x-small text-secondary">Versão Nome</label>
-                                    <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary" id="app_version_name" placeholder="1.0.0">
+                                    <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary" id="app_version_name" placeholder="3.0.9">
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label x-small text-secondary">Versão Código</label>
-                                    <input type="number" class="form-control form-control-sm bg-dark text-white border-secondary" id="app_version_code" placeholder="1">
+                                    <input type="number" class="form-control form-control-sm bg-dark text-white border-secondary" id="app_version_code" placeholder="22">
                                 </div>
                             </div>
                         </div>
@@ -200,7 +199,6 @@ class ApkDownloadModal {
                 package_name: this._element.querySelector('#app_package').value,
                 version_name: this._element.querySelector('#app_version_name').value,
                 version_code: this._element.querySelector('#app_version_code').value,
-                base_version: this._element.querySelector('input[name="base_version"]:checked').value,
             };
 
             let progressTimer;
