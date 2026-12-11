@@ -30,6 +30,13 @@ SOURCE_ASSERTIONS = {
         "verify_xhttp_runtime",
         "XHttpLauncher;->start",
         "xhttp-runtime-notice.txt",
+        "patch_xhttp_http1",
+    ),
+    ROOT / "scripts/patch_xhttp_http1.py": (
+        "HTTP_2",
+        "HTTP_1_1",
+        "patch_xhttp_http1",
+        "exatamente uma classe XHttpProxy.smali",
     ),
     ROOT / "scripts/base_xhttp_decoded/assets/xhttp-runtime-notice.txt": (
         "SocksRevive-XHTTP-DEMO",
