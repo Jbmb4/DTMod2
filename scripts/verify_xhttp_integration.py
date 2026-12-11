@@ -30,13 +30,11 @@ SOURCE_ASSERTIONS = {
         "verify_xhttp_runtime",
         "XHttpLauncher;->start",
         "xhttp-runtime-notice.txt",
-        "patch_xhttp_http1",
     ),
-    ROOT / "scripts/patch_xhttp_http1.py": (
-        "HTTP_2",
-        "HTTP_1_1",
-        "patch_xhttp_http1",
-        "exatamente uma classe XHttpProxy.smali",
+    ROOT / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/XHttpProxy.smali": (
+        "Lokhttp3/Protocol;->HTTP_2:Lokhttp3/Protocol;",
+        "Lokhttp3/Protocol;->HTTP_1_1:Lokhttp3/Protocol;",
+        "Lokhttp3/OkHttpClient$Builder;->protocols(Ljava/util/List;)Lokhttp3/OkHttpClient$Builder;",
     ),
     ROOT / "scripts/base_xhttp_decoded/assets/xhttp-runtime-notice.txt": (
         "SocksRevive-XHTTP-DEMO",
@@ -172,6 +170,19 @@ def verify_source() -> list[str]:
         for marker in markers:
             if marker not in content:
                 failures.append(f"marcador ausente em {path.relative_to(ROOT)}: {marker}")
+    transport_path = ROOT / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/XHttpProxy.smali"
+    if transport_path.is_file():
+        transport = transport_path.read_text(encoding="utf-8")
+        start = transport.find("new-array v1, v1, [Lokhttp3/Protocol;")
+        end = transport.find("goto :goto_1", start)
+        protocol_block = transport[start:end] if start >= 0 and end >= 0 else ""
+        positions = [protocol_block.find(marker) for marker in (
+            "Lokhttp3/Protocol;->HTTP_2:Lokhttp3/Protocol;",
+            "Lokhttp3/Protocol;->HTTP_1_1:Lokhttp3/Protocol;",
+            "Lokhttp3/OkHttpClient$Builder;->protocols(Ljava/util/List;)Lokhttp3/OkHttpClient$Builder;",
+        )]
+        if any(position < 0 for position in positions) or positions != sorted(positions):
+            failures.append("o runtime SSH_XHTTP deve manter HTTP/2 e HTTP/1.1, nessa ordem, para compatibilidade com o servidor")
     path_field = ROOT / "frontend/public/static/js/config/components/fields.js"
     if path_field.is_file() and "if (!value || value === '/')" in path_field.read_text(encoding="utf-8"):
         failures.append("o formulário SSH_XHTTP não deve rejeitar o path raiz `/`")
