@@ -66,6 +66,9 @@ SSH_STOP_ACTION = """    invoke-virtual {v2, v10}, Ljava/util/ArrayList;->add(Lj
 
 XHTTP_METHOD_HEADER = """.method private buildNotification(Ljava/lang/String;)Landroid/app/Notification;
     .locals 5"""
+XHTTP_STOP_PENDING_INTENT_ANCHOR = """    invoke-static {p0, v4, v3, v1}, Landroid/app/PendingIntent;->getBroadcast(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+
+    move-result-object v1"""
 XHTTP_BUILD_ANCHOR = """    invoke-virtual {p1}, Landroidx/core/app/NotificationCompat$Builder;->build()Landroid/app/Notification;
 
     move-result-object p1"""
@@ -109,7 +112,7 @@ XHTTP_NOTIFICATION_ACTIONS = """    # DTMod2 notification actions: RECONECTAR + 
 
     const-string v4, "PARAR"
 
-    invoke-direct {v2, v3, v4, v1}, Landroidx/core/app/NotificationCompat$Action;-><init>(Landroidx/core/graphics/drawable/IconCompat;Ljava/lang/CharSequence;Landroid/app/PendingIntent;)V
+    invoke-direct {v2, v3, v4, v6}, Landroidx/core/app/NotificationCompat$Action;-><init>(Landroidx/core/graphics/drawable/IconCompat;Ljava/lang/CharSequence;Landroid/app/PendingIntent;)V
 
     invoke-virtual {p1, v2}, Landroidx/core/app/NotificationCompat$Builder;->addAction(Landroidx/core/app/NotificationCompat$Action;)Landroidx/core/app/NotificationCompat$Builder;
 
@@ -179,6 +182,16 @@ def install_xhttp_notification_actions(work_dir: Path) -> None:
             XHTTP_METHOD_HEADER.replace(".locals 5", ".locals 10"),
             1,
         )
+        count = text.count(XHTTP_STOP_PENDING_INTENT_ANCHOR)
+        if count != 1:
+            raise RuntimeError(
+                f"Não foi possível preservar o PendingIntent PARAR da notificação XHTTP: esperado exatamente um ponto de inserção em {service}, encontrado {count}."
+            )
+        text = text.replace(
+            XHTTP_STOP_PENDING_INTENT_ANCHOR,
+            XHTTP_STOP_PENDING_INTENT_ANCHOR + "\n\n    move-object v6, v1",
+            1,
+        )
         count = text.count(XHTTP_BUILD_ANCHOR)
         if count != 1:
             raise RuntimeError(
@@ -196,6 +209,8 @@ def install_xhttp_notification_actions(work_dir: Path) -> None:
         'const-string v4, "RECONECTAR"',
         'const-string v4, "PARAR"',
         'const-string v4, "sshtunnelservicestop"',
+        "move-object v6, v1",
+        "invoke-direct {v2, v3, v4, v6}, Landroidx/core/app/NotificationCompat$Action;-><init>(Landroidx/core/graphics/drawable/IconCompat;Ljava/lang/CharSequence;Landroid/app/PendingIntent;)V",
         "NotificationCompat$Builder;->addAction(Landroidx/core/app/NotificationCompat$Action;)",
     )
     final_text = service.read_text(encoding="utf-8")
