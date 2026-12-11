@@ -75,6 +75,11 @@ class CdnApkPipelineTest(unittest.TestCase):
             self.assertIn('Le4/g;->G:Le4/g;', sync_source)
             lifecycle_source = (helper.parent / "PanelCdnLifecycle.smali").read_text(encoding="utf-8")
             self.assertIn('onActivityResumed(Landroid/app/Activity;)V', lifecycle_source)
+            self.assertIn('onActivityCreated(Landroid/app/Activity;Landroid/os/Bundle;)V', lifecycle_source)
+            self.assertIn('MonthlyFcmTokenSyncWorker', lifecycle_source)
+            self.assertIn('PanelFcmTokenBootstrap', lifecycle_source)
+            self.assertIn('Lj2/b0;->d(Ljava/lang/String;ILj2/w;)V', lifecycle_source)
+            self.assertIn('fcmBootstrapEnqueued:Z', lifecycle_source)
             provider_source = (helper.parent / "PanelCdnInitProvider.smali").read_text(encoding="utf-8")
             self.assertIn('registerActivityLifecycleCallbacks', provider_source)
             self.assertIn('.method public constructor <init>()V', provider_source)
@@ -147,6 +152,16 @@ class FcmRegistrationRegressionTest(unittest.TestCase):
         source = (SCRIPT_DIR / "generate_apk.py").read_text(encoding="utf-8")
         self.assertIn("install_fcm_registration(work_dir, args.domain, registration_key)", source)
         self.assertIn("DTUNNEL_FCM_REGISTRATION_KEY", source)
+
+    def test_panel_reconciles_app_config_after_device_registration(self) -> None:
+        route_source = (SCRIPT_DIR.parent / "src" / "routes" / "Notifications" / "register-fcm-token.ts").read_text(encoding="utf-8")
+        self.assertIn("notifyAppConfigUpdate(keyRecord.user_id, req.log)", route_source)
+        self.assertIn("notifyCdnUpdate(keyRecord.user_id, req.log)", route_source)
+
+    def test_panel_logs_when_no_fcm_recipient_is_registered(self) -> None:
+        source = (SCRIPT_DIR.parent / "src" / "utils" / "notify-cdn-update.ts").read_text(encoding="utf-8")
+        self.assertIn("deviceCount: 0", source)
+        self.assertIn("Não há dispositivos registrados", source)
 
 
 if __name__ == "__main__":

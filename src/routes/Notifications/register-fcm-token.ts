@@ -4,7 +4,7 @@ import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import prisma from '../../config/prisma-client';
 import { hasActiveUserAccess } from '../../utils/user-access';
 import isPrismaMissingTable from '../../utils/is-prisma-missing-table';
-import { notifyCdnUpdate } from '../../utils/notify-cdn-update';
+import { notifyAppConfigUpdate, notifyCdnUpdate } from '../../utils/notify-cdn-update';
 
 const registrationSchema = z.object({
   userId: z.string().trim().min(1).max(128),
@@ -52,13 +52,18 @@ export default {
         update: { user_id: keyRecord.user_id },
       });
 
-      // The APK can be installed after the CDN records already exist; fetch
-      // them as soon as this device registers, instead of waiting for a later edit.
-      await notifyCdnUpdate(keyRecord.user_id, req.log);
+      // Reconcile existing panel data as soon as a device registers, instead
+      // of waiting for a later CDN or AppConfig edit.
+      await Promise.all([
+        notifyCdnUpdate(keyRecord.user_id, req.log),
+        notifyAppConfigUpdate(keyRecord.user_id, req.log),
+      ]);
       return reply.status(204).send();
     } catch (error) {
       if (isPrismaMissingTable(error)) {
-        return reply.status(503).send({ status: 503, message: 'O registro FCM ainda não está disponível no banco do painel.' });
+        return reply
+          .status(503)
+          .send({ status: 503, message: 'O registro FCM ainda não está disponível no banco do painel.' });
       }
       req.log.error('FCM device registration failed');
       return reply.status(500).send({ status: 500, message: 'Não foi possível registrar o dispositivo.' });

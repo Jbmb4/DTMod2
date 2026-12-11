@@ -14,7 +14,7 @@ async function notifyAppUpdate(
   userId: string,
   action: 'CDN_UPDATE' | 'APP_CONFIG_UPDATE',
   logger: FastifyBaseLogger,
-  target: string,
+  target: string
 ): Promise<void> {
   try {
     if (!isFirebaseConfigured()) {
@@ -26,7 +26,13 @@ async function notifyAppUpdate(
       where: { user_id: userId },
       select: { token: true },
     });
-    if (devices.length === 0) return;
+    if (devices.length === 0) {
+      logger.warn(
+        { target, deviceCount: 0 },
+        `Não há dispositivos registrados para sincronizar ${target}; a alteração foi salva, mas nenhum APK receberá o aviso imediato.`
+      );
+      return;
+    }
 
     const deliveries = await Promise.all(
       devices.map(async ({ token }) => {
