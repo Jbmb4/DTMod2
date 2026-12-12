@@ -106,15 +106,15 @@ class XHttpRegistrationPatchTest(unittest.TestCase):
         self.assertLess(panel_start, proxy)
         self.assertLess(proxy, process)
 
-    def test_runtime_uses_display_only_process_count_and_orders_fingerprint(self) -> None:
+    def test_runtime_removes_duplicate_process_log_and_orders_fingerprint(self) -> None:
         once = patch_runtime_text(RUNTIME_FIXTURE)
         twice = patch_runtime_text(once)
         self.assertEqual(once, twice)
 
         start = once[once.index(".method protected startSshClient()V"):]
         start = start[:start.index(".end method")]
-        self.assertIn('const-string v1, "PROCESSOS: 01"', start)
         self.assertNotIn('"PROCESSOS: %02d"', start)
+        self.assertNotIn("PROCESSOS:", start)
         self.assertNotIn("getMaximoThreadsSocks()I", start)
         self.assertLess(start.index("XHTTP download started."), start.index("->authenticate("))
         self.assertIn("getMaximoThreadsSocks()I", once[once.index(".method private unrelatedConcurrency()V"):])
@@ -123,6 +123,25 @@ class XHttpRegistrationPatchTest(unittest.TestCase):
         auth = auth[:auth.index(".end method")]
         self.assertLess(auth.index("mVerifiedServerFingerprint"), auth.index('"AUTENTICANDO"'))
         self.assertLess(auth.index('"Autenticando..."'), auth.index(".line 416"))
+
+    def test_previous_literal_process_log_is_removed_idempotently(self) -> None:
+        start = RUNTIME_FIXTURE.index(
+            "    iget-object v1, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread;->mConfig:"
+        )
+        end = RUNTIME_FIXTURE.index('    const-string v1, "XHTTP download started."', start)
+        previous_log = (
+            '    const-string v1, "PROCESSOS: 01"\n\n'
+            "    invoke-static {v1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V\n\n"
+        )
+        previously_patched = RUNTIME_FIXTURE[:start] + previous_log + RUNTIME_FIXTURE[end:]
+
+        once = patch_runtime_text(previously_patched)
+        twice = patch_runtime_text(once)
+        self.assertEqual(once, twice)
+        start_method = once[once.index(".method protected startSshClient()V"):]
+        start_method = start_method[:start_method.index(".end method")]
+        self.assertNotIn("PROCESSOS:", start_method)
+        self.assertLess(start_method.index("XHTTP download started."), start_method.index("->authenticate("))
 
     def test_directory_patch_writes_both_files_and_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

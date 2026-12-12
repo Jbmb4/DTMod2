@@ -36,12 +36,13 @@ SOURCE_ASSERTIONS = {
         "patch_bridge_text",
         "LBL_QUANTITY_PROXY",
         "LBL_QUANTITY_PROCESS",
-        "PROCESSOS: 01",
+        "_remove_process_count_log",
         "mVerifiedServerFingerprint",
     ),
     ROOT / "scripts/test_xhttp_registration_patch.py": (
         "test_bridge_counts_follow_existing_start_state_and_are_idempotent",
-        "test_runtime_uses_display_only_process_count_and_orders_fingerprint",
+        "test_runtime_removes_duplicate_process_log_and_orders_fingerprint",
+        "test_previous_literal_process_log_is_removed_idempotently",
         "test_directory_patch_writes_both_files_and_is_idempotent",
     ),
     ROOT / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/XHttpProxy.smali": (

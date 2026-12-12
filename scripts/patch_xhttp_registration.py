@@ -95,7 +95,8 @@ def patch_bridge_text(text: str) -> str:
     return text[:start] + method + text[end:]
 
 
-def _patch_process_count(method: str) -> str:
+def _remove_process_count_log(method: str) -> str:
+    """Remove the runtime's duplicate process count; the bridge logs the panel value."""
     pattern = re.compile(
         r"    iget-object v1, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread;->mConfig:Lcom/dragonssh/xhttpdemo/core/config/Settings;\n\n"
         r"    invoke-virtual \{v1\}, Lcom/dragonssh/xhttpdemo/core/config/Settings;->getMaximoThreadsSocks\(\)I\n\n"
@@ -111,18 +112,20 @@ def _patch_process_count(method: str) -> str:
         r"    move-result-object v1\n\n"
         r"    invoke-static \{v1\}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo\(Ljava/lang/String;\)V\n"
     )
-    replacement = (
-        '    const-string v1, "PROCESSOS: 01"\n\n'
-        "    invoke-static {v1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V\n"
+    previous_patch = re.compile(
+        r'    const-string (?P<register>[vp]\d+), "PROCESSOS: 01"\n(?:[ \t]*\n)?'
+        r'    invoke-static \{(?P=register)\}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo\(Ljava/lang/String;\)V\n'
     )
-    count = len(pattern.findall(method))
-    if count == 0:
-        if 'const-string v1, "PROCESSOS: 01"' in method:
-            return method
-        raise RuntimeError("Registro PROCESSOS do runtime XHTTP não encontrado")
-    if count != 1:
-        raise RuntimeError(f"Registro PROCESSOS do runtime XHTTP ambíguo ({count} ocorrências)")
-    return pattern.sub(replacement, method, count=1)
+    source_count = len(pattern.findall(method))
+    previous_count = len(previous_patch.findall(method))
+    if source_count > 1 or previous_count > 1:
+        raise RuntimeError("Registro PROCESSOS do runtime XHTTP ambíguo")
+
+    method = pattern.sub("", method, count=1)
+    method = previous_patch.sub("", method, count=1)
+    if "PROCESSOS:" in method:
+        raise RuntimeError("Formato de registro PROCESSOS do runtime XHTTP desconhecido")
+    return method
 
 
 def _patch_authentication_order(method: str) -> str:
@@ -165,10 +168,10 @@ def _transform_method(text: str, marker: str, transform) -> str:
 
 
 def patch_runtime_text(text: str) -> str:
-    """Change only the display count and log ordering, not SSH/XHTTP concurrency."""
+    """Remove the duplicate runtime count and preserve the required log ordering."""
     start_marker = ".method protected startSshClient()V"
     auth_marker = ".method protected authenticate(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
-    text = _transform_method(text, start_marker, _patch_process_count)
+    text = _transform_method(text, start_marker, _remove_process_count_log)
     text = _transform_method(text, auth_marker, _patch_authentication_order)
 
     # The marker must precede the actual SSH authentication call on every run.
