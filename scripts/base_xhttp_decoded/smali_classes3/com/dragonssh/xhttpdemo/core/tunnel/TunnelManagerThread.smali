@@ -79,6 +79,8 @@
 
 .field private mTunnelThreadStopSignal:Ljava/util/concurrent/CountDownLatch;
 
+.field private mVerifiedServerFingerprint:Ljava/lang/String;
+
 .field private volatile mVpnReconnectRequested:Z
 
 .field private volatile mVpnTunnelBroadcastRegistered:Z
@@ -1442,6 +1444,10 @@
 
     if-eqz p3, :cond_2
 
+    iget-object v0, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread;->mVerifiedServerFingerprint:Ljava/lang/String;
+
+    invoke-static {v0}, Lcom/dtunnel/xhttp/XHttpHostBridge;->fingerprint(Ljava/lang/String;)V
+
     .line 413
     iget-object p3, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread;->mContext:Landroid/content/Context;
 
@@ -2579,6 +2585,10 @@
     return-void
 
     :cond_0
+    const-string v1, "XHTTP download started."
+
+    invoke-static {v1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
     const/4 v1, 0x0
 
     .line 268
@@ -3280,6 +3290,8 @@
 
     invoke-static {p1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logDebug(Ljava/lang/String;)V
 
+    iput-object p3, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread;->mVerifiedServerFingerprint:Ljava/lang/String;
+
     return p4
 
     .line 458
@@ -3301,6 +3313,8 @@
 
     invoke-interface {p1}, Landroid/content/SharedPreferences$Editor;->apply()V
 
+    iput-object p3, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread;->mVerifiedServerFingerprint:Ljava/lang/String;
+
     .line 459
     new-instance p1, Ljava/lang/StringBuilder;
 
@@ -3316,7 +3330,7 @@
 
     move-result-object p1
 
-    invoke-static {p1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+    invoke-static {p1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logDebug(Ljava/lang/String;)V
 
     return p4
 .end method

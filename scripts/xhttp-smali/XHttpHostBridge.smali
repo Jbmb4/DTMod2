@@ -60,14 +60,59 @@
 .end method
 
 
+.method private static logCount(Ljava/lang/String;Ljava/lang/String;)V
+    .locals 2
+
+    const/4 v0, 0x1
+
+    new-array v0, v0, [Ljava/lang/Object;
+
+    const/4 v1, 0x0
+
+    aput-object p1, v0, v1
+
+    invoke-static {p0, v0}, Lcom/dtunnel/xhttp/XHttpHostBridge;->log(Ljava/lang/String;[Ljava/lang/Object;)V
+
+    return-void
+.end method
+
+
+.method public static fingerprint(Ljava/lang/String;)V
+    .locals 2
+
+    if-eqz p0, :cond_0
+
+    const/4 v0, 0x1
+
+    new-array v0, v0, [Ljava/lang/Object;
+
+    const/4 v1, 0x0
+
+    aput-object p0, v0, v1
+
+    const-string v1, "LBL_FINGERPRINT"
+
+    invoke-static {v1, v0}, Lcom/dtunnel/xhttp/XHttpHostBridge;->log(Ljava/lang/String;[Ljava/lang/Object;)V
+
+    :cond_0
+    return-void
+.end method
+
+
 .method public static starting(Landroid/content/Context;)V
-    .locals 1
-
-    const-string v0, "LBL_CONNECTING"
-
-    invoke-static {v0}, Lcom/dtunnel/xhttp/XHttpHostBridge;->log0(Ljava/lang/String;)V
+    .locals 2
 
     invoke-static {p0}, Lcom/dtunnel/xhttp/XHttpPanelState;->starting(Landroid/content/Context;)V
+
+    const-string v0, "LBL_QUANTITY_PROXY"
+
+    const-string v1, "01"
+
+    invoke-static {v0, v1}, Lcom/dtunnel/xhttp/XHttpHostBridge;->logCount(Ljava/lang/String;Ljava/lang/String;)V
+
+    const-string v0, "LBL_QUANTITY_PROCESS"
+
+    invoke-static {v0, v1}, Lcom/dtunnel/xhttp/XHttpHostBridge;->logCount(Ljava/lang/String;Ljava/lang/String;)V
 
     return-void
 .end method

@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 from connection_notification_actions import install_connection_notification_actions
+from patch_xhttp_registration import patch_xhttp_registration
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -1020,6 +1021,7 @@ def generate_apk(args: argparse.Namespace) -> Path:
             verify_embedded_xhttp_base(apk_path)
         run_command([*APKTOOL_CMD, "d", "-f", str(apk_path), "-o", str(work_dir)])
         if not is_legacy_xhttp_base:
+            patch_xhttp_registration(work_dir)
             verify_bhttp_runtime(work_dir)
         print("Aplicando domínio, usuário e registro FCM...", flush=True)
         notice_source = script_dir / "base_xhttp_decoded/assets/xhttp-runtime-notice.txt"

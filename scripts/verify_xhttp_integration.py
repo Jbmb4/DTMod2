@@ -30,6 +30,19 @@ SOURCE_ASSERTIONS = {
         "verify_xhttp_runtime",
         "XHttpLauncher;->start",
         "xhttp-runtime-notice.txt",
+        "patch_xhttp_registration",
+    ),
+    ROOT / "scripts/patch_xhttp_registration.py": (
+        "patch_bridge_text",
+        "LBL_QUANTITY_PROXY",
+        "LBL_QUANTITY_PROCESS",
+        "PROCESSOS: 01",
+        "mVerifiedServerFingerprint",
+    ),
+    ROOT / "scripts/test_xhttp_registration_patch.py": (
+        "test_bridge_counts_follow_existing_start_state_and_are_idempotent",
+        "test_runtime_uses_display_only_process_count_and_orders_fingerprint",
+        "test_directory_patch_writes_both_files_and_is_idempotent",
     ),
     ROOT / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/XHttpProxy.smali": (
         "Lokhttp3/Protocol;->HTTP_2:Lokhttp3/Protocol;",
@@ -183,6 +196,26 @@ def verify_source() -> list[str]:
         )]
         if any(position < 0 for position in positions) or positions != sorted(positions):
             failures.append("o runtime SSH_XHTTP deve manter HTTP/2 e HTTP/1.1, nessa ordem, para compatibilidade com o servidor")
+    manager_path = ROOT / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/TunnelManagerThread.smali"
+    if manager_path.is_file():
+        manager = manager_path.read_text(encoding="utf-8")
+        verify_start = manager.find(".method public verifyServerHostKey(")
+        verify_end = manager.find(".end method", verify_start)
+        auth_start = manager.find(".method protected authenticate(")
+        auth_end = manager.find(".end method", auth_start)
+        start_start = manager.find(".method protected startSshClient()V")
+        start_end = manager.find(".end method", start_start)
+        verify_method = manager[verify_start:verify_end] if verify_start >= 0 and verify_end >= 0 else ""
+        auth_method = manager[auth_start:auth_end] if auth_start >= 0 and auth_end >= 0 else ""
+        start_method = manager[start_start:start_end] if start_start >= 0 and start_end >= 0 else ""
+        if "XHttpHostBridge;->fingerprint" in verify_method:
+            failures.append("o fingerprint não deve ser emitido durante a validação inicial da chave SSH")
+        fingerprint_pos = auth_method.find("XHttpHostBridge;->fingerprint")
+        auth_state_pos = auth_method.find("SkStatus;->updateStateString")
+        if auth_method.count("mVerifiedServerFingerprint") < 1 or fingerprint_pos < 0 or auth_state_pos < 0 or fingerprint_pos > auth_state_pos:
+            failures.append("o fingerprint validado deve ser emitido antes do estado AUTENTICANDO")
+        if start_method.find("XHTTP download started.") < 0 or start_method.find("XHTTP download started.") > start_method.find("->authenticate("):
+            failures.append("o marcador de download XHTTP deve preceder authenticate()")
     path_field = ROOT / "frontend/public/static/js/config/components/fields.js"
     if path_field.is_file() and "if (!value || value === '/')" in path_field.read_text(encoding="utf-8"):
         failures.append("o formulário SSH_XHTTP não deve rejeitar o path raiz `/`")
