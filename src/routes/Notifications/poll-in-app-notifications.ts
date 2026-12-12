@@ -3,8 +3,8 @@ import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import prisma from '../../config/prisma-client';
 import { hasActiveUserAccess } from '../../utils/user-access';
 import isPrismaMissingTable from '../../utils/is-prisma-missing-table';
+import { consumeNextInAppNotification } from '../../utils/consume-next-in-app-notification';
 
-const PAGE_SIZE = 25;
 function hashKey(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
@@ -52,28 +52,62 @@ export default {
       }
 
       if (bootstrap) {
-        const latest = await prisma.inAppNotification.aggregate({
-          where: { user_id: keyRecord.user_id },
-          _max: { id: true },
+        const latestId = await prisma.$transaction(async (tx) => {
+          const latest = await tx.inAppNotification.aggregate({
+            where: { user_id: keyRecord.user_id },
+            _max: { id: true },
+          });
+          const cursor = latest._max.id ?? 0;
+          if (cursor > 0) {
+            await tx.inAppNotification.deleteMany({
+              where: { user_id: keyRecord.user_id, id: { lte: cursor } },
+            });
+          }
+          return cursor;
         });
-        return reply.send({ notifications: [], nextCursor: latest._max.id ?? 0, hasMore: false });
+        return reply.send({ notifications: [], nextCursor: latestId, hasMore: false });
       }
 
-      const rows = await prisma.inAppNotification.findMany({
-        where: { user_id: keyRecord.user_id, id: { gt: after } },
-        orderBy: { id: 'asc' },
-        take: PAGE_SIZE + 1,
-        select: { id: true, title: true, message: true, image_url: true, created_at: true },
+      const result = await prisma.$transaction(async (tx) => {
+        if (after > 0) {
+          await tx.inAppNotification.deleteMany({
+            where: { user_id: keyRecord.user_id, id: { lte: after } },
+          });
+        }
+        const notification = await consumeNextInAppNotification(
+          () =>
+            tx.inAppNotification.findFirst({
+              where: { user_id: keyRecord.user_id, id: { gt: after } },
+              orderBy: { id: 'asc' },
+              select: { id: true, title: true, message: true, image_url: true, created_at: true },
+            }),
+          async (row) => {
+            const deleted = await tx.inAppNotification.deleteMany({
+              where: { id: row.id, user_id: keyRecord.user_id },
+            });
+            return deleted.count === 1;
+          }
+        );
+        if (!notification) return { notification: null, hasMore: false };
+        const next = await tx.inAppNotification.findFirst({
+          where: { user_id: keyRecord.user_id, id: { gt: notification.id } },
+          select: { id: true },
+        });
+        return { notification, hasMore: next !== null };
       });
-      const hasMore = rows.length > PAGE_SIZE;
-      const notifications = rows.slice(0, PAGE_SIZE).map((row) => ({
-        id: row.id,
-        title: row.title,
-        message: row.message,
-        imageUrl: row.image_url,
-        createdAt: row.created_at,
-      }));
-      return reply.send({ notifications, nextCursor: notifications.at(-1)?.id ?? after, hasMore });
+      const notification = result.notification;
+      const notifications = notification
+        ? [
+            {
+              id: notification.id,
+              title: notification.title,
+              message: notification.message,
+              imageUrl: notification.image_url,
+              createdAt: notification.created_at,
+            },
+          ]
+        : [];
+      return reply.send({ notifications, nextCursor: notification?.id ?? after, hasMore: result.hasMore });
     } catch (error) {
       if (isPrismaMissingTable(error)) {
         return reply
