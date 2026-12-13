@@ -15,6 +15,8 @@
 .method public static start(Landroid/content/Context;Lg4/e;)V
     .locals 10
 
+    invoke-static {p0, p1}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->captureProfileUrl(Landroid/content/Context;Lg4/e;)V
+
     # Notify the host UI and Registro before handing control to the embedded runtime.
     invoke-static {p0}, Lcom/dtunnel/xhttp/XHttpHostBridge;->starting(Landroid/content/Context;)V
 
@@ -382,6 +384,8 @@
 
     :catch_xhttp_service_start
     move-exception v0
+
+    invoke-static {p0}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->clearProfileUrl(Landroid/content/Context;)V
 
     invoke-virtual {v0}, Ljava/lang/Throwable;->toString()Ljava/lang/String;
 

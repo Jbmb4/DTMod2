@@ -228,6 +228,8 @@
 .method public static stopped(Landroid/content/Context;)V
     .locals 1
 
+    invoke-static {p0}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->clearProfileUrl(Landroid/content/Context;)V
+
     const-string v0, "LBL_DISCONNECTED"
 
     invoke-static {v0}, Lcom/dtunnel/xhttp/XHttpHostBridge;->log0(Ljava/lang/String;)V

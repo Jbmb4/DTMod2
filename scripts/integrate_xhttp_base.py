@@ -61,6 +61,7 @@ def install_launcher(base: Path) -> None:
         "XHttpLauncher.smali",
         "XHttpPanelState.smali",
         "XHttpHostBridge.smali",
+        "XHttpCheckUserConfig.smali",
         "XHttpStopReceiver.smali",
     ):
         shutil.copy2(SCRIPT_DIR / "xhttp-smali" / name, target_dir / name)

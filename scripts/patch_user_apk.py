@@ -6,6 +6,7 @@ from pathlib import Path
 
 from patch_v2ray_tun import patch_v2ray_tun
 from patch_vpn_stability import patch_vpn_stability
+from patch_xhttp_panel_sync import patch_xhttp_panel_sync
 
 
 def require(path: Path) -> None:
@@ -47,6 +48,7 @@ def patch_user_apk(base: Path) -> None:
     patch_v2ray_foreground_type(base)
     patch_v2ray_tun(base)
     patch_vpn_stability(base)
+    patch_xhttp_panel_sync(base)
 
 
 if __name__ == "__main__":

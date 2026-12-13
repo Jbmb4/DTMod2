@@ -566,7 +566,47 @@
 
     .line 16
     :cond_0
+    # SSH_XHTTP supplies a profile-specific URL; other modes keep the account URL.
+    iget-object v1, v0, Lq4/m;->v:Ljava/lang/String;
+
+    const-string v2, "SSH_XHTTP"
+
+    invoke-static {v1, v2}, Lpb/j;->a(Ljava/lang/Object;Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_xhttp_use_global_url
+
+    const-string v1, "xhttp_demo_private"
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+
+    move-result-object v1
+
+    const-string v2, "xhttpCheckUserUrl"
+
+    const/4 v3, 0x0
+
+    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_xhttp_use_global_url
+
+    invoke-virtual {v1}, Ljava/lang/String;->length()I
+
+    move-result v2
+
+    if-lez v2, :cond_xhttp_use_global_url
+
+    goto :cond_xhttp_url_ready
+
+    :cond_xhttp_use_global_url
     iget-object v1, v0, Lq4/m;->x:Ljava/lang/String;
+
+    :cond_xhttp_url_ready
 
     .line 18
     if-eqz v1, :cond_5
