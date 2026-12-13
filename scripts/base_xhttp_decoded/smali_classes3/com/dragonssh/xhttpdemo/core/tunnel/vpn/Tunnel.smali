@@ -614,8 +614,25 @@
     .catch Ljava/lang/IllegalStateException; {:try_start_0 .. :try_end_0} :catch_3
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    # Keep the host app inside the VPN. XHTTP upstream sockets use SocketProtector.
-    const/4 v3, 0x0
+    .line 208
+    :try_start_1
+    iget-object v3, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/Tunnel;->mHostService:Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/Tunnel$HostService;
+
+    invoke-interface {v3}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/Tunnel$HostService;->getContext()Landroid/content/Context;
+
+    move-result-object v3
+
+    invoke-virtual {v3}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-virtual {v1, v3}, Landroid/net/VpnService$Builder;->addDisallowedApplication(Ljava/lang/String;)Landroid/net/VpnService$Builder;
+    :try_end_1
+    .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_1 .. :try_end_1} :catch_2
+    .catch Ljava/lang/IllegalArgumentException; {:try_start_1 .. :try_end_1} :catch_5
+    .catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_4
+    .catch Ljava/lang/IllegalStateException; {:try_start_1 .. :try_end_1} :catch_3
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
     if-nez p8, :cond_3
 
@@ -1007,7 +1024,7 @@
     invoke-virtual {p2, p1}, Ljava/util/concurrent/atomic/AtomicReference;->set(Ljava/lang/Object;)V
 
     .line 302
-    invoke-static {v0}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->setProcessBypassConfigured(Z)V
+    invoke-static {v3}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->setProcessBypassConfigured(Z)V
 
     .line 303
     iget-object p1, p0, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/Tunnel;->mRoutingThroughTunnel:Ljava/util/concurrent/atomic/AtomicBoolean;
@@ -1033,6 +1050,24 @@
     invoke-static {p5}, Ljava/util/Locale;->setDefault(Ljava/util/Locale;)V
 
     return v3
+
+    :catch_2
+    move-exception p1
+
+    .line 210
+    :try_start_8
+    new-instance p2, Ljava/lang/Exception;
+
+    const-string p3, "Unable to exclude VPN control process from TUN"
+
+    invoke-direct {p2, p3, p1}, Ljava/lang/Exception;-><init>(Ljava/lang/String;Ljava/lang/Throwable;)V
+
+    throw p2
+    :try_end_8
+    .catch Ljava/lang/IllegalArgumentException; {:try_start_8 .. :try_end_8} :catch_5
+    .catch Ljava/lang/SecurityException; {:try_start_8 .. :try_end_8} :catch_4
+    .catch Ljava/lang/IllegalStateException; {:try_start_8 .. :try_end_8} :catch_3
+    .catchall {:try_start_8 .. :try_end_8} :catchall_0
 
     :catchall_0
     move-exception p1

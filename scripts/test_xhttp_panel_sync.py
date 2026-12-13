@@ -55,33 +55,19 @@ class XHttpPanelSyncTest(unittest.TestCase):
             self.assertIn(f'"{field}"', helper)
         self.assertIn("MMKV;->b(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", helper)
 
-    def test_xhttp_application_remains_inside_vpn_while_upstream_socket_is_protected(self) -> None:
+    def test_original_xhttp_routing_and_process_bypass_state_are_preserved(self) -> None:
         tunnel = (
             ROOT
             / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/vpn/Tunnel.smali"
         ).read_text(encoding="utf-8")
-        self.assertNotIn("addDisallowedApplication", tunnel)
-        self.assertNotIn("NameNotFoundException", tunnel)
-        self.assertIn("Keep the host app inside the VPN", tunnel)
+        self.assertIn("addDisallowedApplication(Ljava/lang/String;)", tunnel)
+        self.assertIn("NameNotFoundException", tunnel)
         self.assertIn(
-            "invoke-static {v0}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->setProcessBypassConfigured(Z)V",
+            "invoke-static {v3}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->setProcessBypassConfigured(Z)V",
             tunnel,
         )
-        start_vpn = tunnel[tunnel.index(".method private startVpn("):]
-        start_vpn = start_vpn[:start_vpn.index(".end method")]
-        establish = start_vpn.index("VpnService$Builder;->establish()Landroid/os/ParcelFileDescriptor;")
-        vpn_ready = start_vpn.index("->onVpnEstablished()V", establish)
-        self.assertIn(
-            "invoke-static {v0}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->setProcessBypassConfigured(Z)V",
-            start_vpn[establish:vpn_ready],
-        )
-
-        protected_factory = (
-            ROOT
-            / "scripts/base_xhttp_decoded/smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/"
-            "XHttpProxy$ProtectedSocketFactory.smali"
-        ).read_text(encoding="utf-8")
-        self.assertIn("SocketProtector;->protect(Ljava/net/Socket;)Z", protected_factory)
+        patcher = (SCRIPTS / "patch_xhttp_panel_sync.py").read_text(encoding="utf-8")
+        self.assertNotIn("_patch_tunnel(tunnel)", patcher)
 
     def test_panel_update_handler_still_stores_updated_config_without_touching_log_pipeline(self) -> None:
         handler = (ROOT / "scripts/base_xhttp_decoded/smali/bc/d.smali").read_text(encoding="utf-8")

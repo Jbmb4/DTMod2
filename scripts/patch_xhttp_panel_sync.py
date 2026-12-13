@@ -1,4 +1,4 @@
-"""Apply SSH_XHTTP-only routing and profile Checkuser fixes to a decoded app APK."""
+"""Apply the SSH_XHTTP profile Checkuser fix without changing VPN routing."""
 
 from __future__ import annotations
 
@@ -66,58 +66,6 @@ def _method(text: str, signature: str) -> tuple[int, int]:
     if end < 0:
         raise RuntimeError(f"Method terminator not found: {signature}")
     return start, end + len(".end method")
-
-
-def _patch_tunnel(tunnel_path: Path) -> None:
-    text = _required(tunnel_path)
-    method_start, method_end = _method(text, ".method private startVpn(")
-    method = text[method_start:method_end]
-    call = "Landroid/net/VpnService$Builder;->addDisallowedApplication(Ljava/lang/String;)"
-    if call in method:
-        call_at = method.index(call)
-        try_start = method.rfind(":try_start_", 0, call_at)
-        try_end = method.find(":try_end_", call_at)
-        if try_start < 0 or try_end < 0:
-            raise RuntimeError("Could not identify the package-exclusion try/catch region")
-        start_line_end = method.find("\n", try_start)
-        if start_line_end < 0:
-            raise RuntimeError("Malformed package-exclusion try label")
-        region = method[start_line_end + 1 : try_end]
-        if "getPackageName()Ljava/lang/String;" not in region:
-            raise RuntimeError("Refusing to modify an unexpected VPN builder block")
-
-        # Keep the try labels and surrounding catches structurally intact, but
-        # remove the package-wide VPN bypass. Control sockets use SocketProtector.
-        method = method[: start_line_end + 1] + "    const/4 v3, 0x0\n    " + method[try_end:]
-        # The removed call was the only source of this checked exception; eliminate
-        # its now-dead catch handler and keep the other builder exception handlers.
-        method = re.sub(
-            r"(?m)^\s*\.catch Landroid/content/pm/PackageManager\$NameNotFoundException;.*\n",
-            "",
-            method,
-            count=1,
-        )
-        dead_handler = re.search(r"(?ms)^\s*:catch_2\n.*?(?=^\s*:catchall_0\s*$)", method)
-        if dead_handler and "Unable to exclude VPN control process from TUN" in dead_handler.group(0):
-            method = method[: dead_handler.start()] + method[dead_handler.end() :]
-
-    establish = method.find("VpnService$Builder;->establish()Landroid/os/ParcelFileDescriptor;")
-    vpn_ready = method.find("->onVpnEstablished()V", establish)
-    if establish < 0 or vpn_ready < 0:
-        raise RuntimeError("Could not identify the established VPN callback")
-    bypass = re.search(
-        r"invoke-static \{([vp]\d+)\}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->setProcessBypassConfigured\(Z\)V",
-        method[establish:vpn_ready],
-    )
-    if not bypass:
-        raise RuntimeError("Post-establish SocketProtector bypass state not found")
-    if bypass.group(1) != "v0":
-        register_start = establish + bypass.start(1)
-        register_end = establish + bypass.end(1)
-        method = method[:register_start] + "v0" + method[register_end:]
-
-    text = text[:method_start] + method + text[method_end:]
-    tunnel_path.write_text(text, encoding="utf-8")
 
 
 def _patch_checkuser(checkuser_path: Path) -> None:
@@ -202,14 +150,14 @@ def _patch_bridge(bridge_path: Path) -> None:
 
 
 def patch_xhttp_panel_sync(base: Path) -> None:
-    """Patch only XHTTP VPN routing and Checkuser behavior in a decoded APK tree."""
-    tunnel = base / "smali_classes3/com/dragonssh/xhttpdemo/core/tunnel/vpn/Tunnel.smali"
+    """Patch only SSH_XHTTP Checkuser behavior; preserve the app's original routing."""
     checkuser = base / "smali/t4/d.smali"
     launcher = base / "smali_classes3/com/dtunnel/xhttp/XHttpLauncher.smali"
     bridge = base / "smali_classes3/com/dtunnel/xhttp/XHttpHostBridge.smali"
     helper = base / "smali_classes3/com/dtunnel/xhttp/XHttpCheckUserConfig.smali"
 
-    _patch_tunnel(tunnel)
+    # Deliberately do not patch Tunnel.smali: package-wide VPN exclusion is
+    # required for the existing XHTTP upstream traffic path.
     _patch_checkuser(checkuser)
     _patch_launcher(launcher)
     _patch_bridge(bridge)
