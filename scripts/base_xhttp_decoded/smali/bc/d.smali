@@ -2298,6 +2298,8 @@
     .line 761
     invoke-virtual {v0, v3, v2}, Lcom/tencent/mmkv/MMKV;->d(Ljava/lang/String;Ljava/lang/String;)V
 
+    invoke-static {v12}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->refreshProfileUrl(Landroid/content/Context;)V
+
     .line 764
     sget-object v0, Le4/g;->H:Le4/g;
 

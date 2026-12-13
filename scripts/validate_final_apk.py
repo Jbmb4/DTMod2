@@ -63,6 +63,7 @@ checks = [
     ("runtime Settings", b"xhttpPath" in dex_blob and b"getPrivString" in dex_blob),
     ("XHttpLauncher runtime class", b"Lcom/dtunnel/xhttp/XHttpLauncher;" in dex_blob and b"XHttpLauncher.smali" in dex_blob),
     ("XHTTP profile Checkuser URL helper", b"XHttpCheckUserConfig" in dex_blob and b"url_check_user" in dex_blob and b"xhttpCheckUserUrl" in dex_blob),
+    ("SSH_XHTTP dynamic Checkuser refresh", b"refreshProfileUrl" in dex_blob and b"xhttpCheckUserProfileId" in dex_blob and b"APP_CONFIG_UPDATE" in dex_blob),
     ("XHTTP original package exclusion and socket protection preserved", b"addDisallowedApplication" in xhttp_blob and b"SocketProtector" in xhttp_blob),
     ("SSH_XHTTP mode registry", b"SSH_XHTTP" in dex_blob),
     ("pdnsd binary", b"pdnsd_local" in dex_blob),

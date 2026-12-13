@@ -577,6 +577,8 @@
 
     if-eqz v1, :cond_xhttp_use_global_url
 
+    invoke-static {p0}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->refreshProfileUrl(Landroid/content/Context;)V
+
     const-string v1, "xhttp_demo_private"
 
     const/4 v2, 0x0
