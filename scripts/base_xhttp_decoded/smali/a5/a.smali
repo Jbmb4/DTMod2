@@ -2128,6 +2128,10 @@
     iget-object v4, v1, La5/b;->b:Lc5/c;
 
     .line 1258
+    const-string v9, "SSH_XHTTP update diagnostic: manual refresh started; querying remote version"
+
+    invoke-static {v9}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualUpdateIfXHttp(Ljava/lang/String;)V
+
     invoke-virtual {v2, v3}, Lc5/d;->k(Ljava/lang/String;)I
 
     .line 1261
@@ -2159,23 +2163,39 @@
 
     .line 1278
     :cond_1e
+    invoke-static {v8, v5}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualVersionComparisonIfXHttp(II)V
+
     if-lt v8, v5, :cond_1f
+
+    const-string v9, "SSH_XHTTP update diagnostic: no newer app_config version"
+
+    invoke-static {v9}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualUpdateIfXHttp(Ljava/lang/String;)V
 
     .line 1280
     goto :goto_1d
 
     .line 1281
     :cond_1f
+    const-string v9, "SSH_XHTTP update diagnostic: downloading app_config JSON"
+
+    invoke-static {v9}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualUpdateIfXHttp(Ljava/lang/String;)V
+
     invoke-virtual {v2, v3}, Lc5/d;->l(Ljava/lang/String;)Ljava/lang/String;
 
     .line 1284
     move-result-object v2
+
+    invoke-static {v2}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualConfigResultIfXHttp(Ljava/lang/String;)V
 
     .line 1285
     const-string v3, "app_config"
 
     .line 1287
     invoke-virtual {v7, v3, v2}, Lcom/tencent/mmkv/MMKV;->d(Ljava/lang/String;Ljava/lang/String;)V
+
+    const-string v9, "SSH_XHTTP update diagnostic: app_config stored in MMKV"
+
+    invoke-static {v9}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualUpdateIfXHttp(Ljava/lang/String;)V
 
     .line 1290
     iget-object v2, v1, La5/b;->q:Landroidx/lifecycle/c0;
@@ -2212,6 +2232,10 @@
 
     .line 1315
     invoke-virtual {v0, v1}, Landroidx/lifecycle/c0;->g(Ljava/lang/Object;)V
+
+    const-string v9, "SSH_XHTTP update diagnostic: app_config update event published"
+
+    invoke-static {v9}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualUpdateIfXHttp(Ljava/lang/String;)V
     :try_end_22
     .catch Ljava/lang/Exception; {:try_start_22 .. :try_end_22} :catch_9
 
@@ -2223,6 +2247,8 @@
     move-exception v0
 
     .line 1320
+    invoke-static {v0}, Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualExceptionTypeIfXHttp(Ljava/lang/Exception;)V
+
     invoke-virtual {v0}, Ljava/lang/Throwable;->printStackTrace()V
 
     .line 1323

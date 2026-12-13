@@ -12,7 +12,10 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from integrate_xhttp_base import install_launcher  # noqa: E402
-from patch_xhttp_panel_sync import _patch_config_update_handler  # noqa: E402
+from patch_xhttp_panel_sync import (  # noqa: E402
+    _patch_config_update_handler,
+    _patch_manual_update_diagnostics,
+)
 from patch_xhttp_registration import patch_bridge_text  # noqa: E402
 
 
@@ -106,6 +109,48 @@ class XHttpPanelSyncTest(unittest.TestCase):
             second = handler_path.read_text(encoding="utf-8")
         self.assertEqual(first, second)
         self.assertEqual(second.count("XHttpCheckUserConfig;->refreshProfileUrl"), 1)
+
+    def test_manual_update_diagnostics_are_idempotent_and_cover_fetch_stages(self) -> None:
+        source = (ROOT / "scripts/base_xhttp_decoded/smali/a5/a.smali").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "a.smali"
+            target.write_text(source, encoding="utf-8")
+            _patch_manual_update_diagnostics(target)
+            first = target.read_text(encoding="utf-8")
+            _patch_manual_update_diagnostics(target)
+            second = target.read_text(encoding="utf-8")
+
+        self.assertEqual(first, second)
+        self.assertIn("manual refresh started; querying remote version", second)
+        self.assertIn("logManualVersionComparisonIfXHttp(II)V", second)
+        self.assertIn("no newer app_config version", second)
+        self.assertIn("downloading app_config JSON", second)
+        self.assertIn("logManualConfigResultIfXHttp(Ljava/lang/String;)V", second)
+        self.assertIn("app_config stored in MMKV", second)
+        self.assertIn("app_config update event published", second)
+        self.assertIn("logManualExceptionTypeIfXHttp(Ljava/lang/Exception;)V", second)
+        self.assertLess(second.index("Lc5/d;->k(Ljava/lang/String;)I"), second.index("Lc5/d;->l(Ljava/lang/String;)Ljava/lang/String;"))
+
+    def test_diagnostic_helpers_are_guarded_by_xhttp_service_and_redact_response(self) -> None:
+        helper = (SCRIPTS / "xhttp-smali/XHttpCheckUserConfig.smali").read_text(encoding="utf-8")
+        for name in (
+            "logManualUpdateIfXHttp",
+            "logManualVersionComparisonIfXHttp",
+            "logManualConfigResultIfXHttp",
+            "logManualExceptionTypeIfXHttp",
+        ):
+            method = helper[helper.index(f".method public static {name}("):]
+            method = method[:method.index(".end method")]
+            self.assertIn("SocketProtector;->isVpnServiceReady()Z", method)
+            self.assertIn("if-eqz", method)
+
+        result = helper[helper.index(".method public static logManualConfigResultIfXHttp("):]
+        result = result[:result.index(".end method")]
+        self.assertIn("JSON response received; chars=", result)
+        self.assertIn("JSON response is null", result)
+        self.assertIn("JSON response is empty", result)
+        self.assertNotIn("invoke-static {p0}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo", result)
+        self.assertNotIn("Throwable;->getMessage()", helper)
 
 
 if __name__ == "__main__":

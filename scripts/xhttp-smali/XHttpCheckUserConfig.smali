@@ -431,3 +431,151 @@
     :catch_0
     return-void
 .end method
+
+
+.method public static logManualUpdateIfXHttp(Ljava/lang/String;)V
+    .locals 1
+
+    invoke-static {}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->isVpnServiceReady()Z
+
+    move-result v0
+
+    if-eqz v0, :log_manual_done
+
+    invoke-static {p0}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
+    :log_manual_done
+    return-void
+.end method
+
+
+.method public static logManualVersionComparisonIfXHttp(II)V
+    .locals 2
+
+    invoke-static {}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->isVpnServiceReady()Z
+
+    move-result v0
+
+    if-eqz v0, :log_versions_done
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v1, "SSH_XHTTP update diagnostic: local version="
+
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-static {p0}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v1, ", remote version="
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-static {p1}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-static {v0}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
+    :log_versions_done
+    return-void
+.end method
+
+
+.method public static logManualConfigResultIfXHttp(Ljava/lang/String;)V
+    .locals 3
+
+    invoke-static {}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->isVpnServiceReady()Z
+
+    move-result v0
+
+    if-eqz v0, :log_config_result_done
+
+    if-eqz p0, :log_config_null
+
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
+
+    move-result v0
+
+    if-lez v0, :log_config_empty
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    const-string v2, "SSH_XHTTP update diagnostic: JSON response received; chars="
+
+    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-static {v0}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-static {v1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
+    goto :log_config_result_done
+
+    :log_config_null
+    const-string v0, "SSH_XHTTP update diagnostic: JSON response is null"
+
+    invoke-static {v0}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
+    goto :log_config_result_done
+
+    :log_config_empty
+    const-string v0, "SSH_XHTTP update diagnostic: JSON response is empty"
+
+    invoke-static {v0}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
+    :log_config_result_done
+    return-void
+.end method
+
+
+.method public static logManualExceptionTypeIfXHttp(Ljava/lang/Exception;)V
+    .locals 2
+
+    invoke-static {}, Lcom/dragonssh/xhttpdemo/core/tunnel/vpn/SocketProtector;->isVpnServiceReady()Z
+
+    move-result v0
+
+    if-eqz v0, :log_exception_done
+
+    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object v0
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    const-string v2, "SSH_XHTTP update diagnostic: operation failed; exception="
+
+    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-static {v1}, Lcom/dragonssh/xhttpdemo/core/logger/SkStatus;->logInfo(Ljava/lang/String;)V
+
+    :log_exception_done
+    return-void
+.end method

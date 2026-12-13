@@ -131,6 +131,118 @@ def _patch_config_update_handler(handler_path: Path) -> None:
     handler_path.write_text(text[:method_start] + method + text[method_end:], encoding="utf-8")
 
 
+def _patch_manual_update_diagnostics(manual_update_path: Path) -> None:
+    text = _required(manual_update_path)
+    start, end = _method(text, ".method public final b()Ljava/lang/Object;")
+    method = text[start:end]
+    block_start = method.find("    :pswitch_b\n")
+    block_end = method.find("    :pswitch_data_0", block_start)
+    if block_start < 0 or block_end < 0:
+        raise RuntimeError("Could not isolate the manual app_config update branch")
+    block = method[block_start:block_end]
+
+    def insert_before(anchor: str, addition: str, marker: str) -> None:
+        nonlocal block
+        if marker in block:
+            return
+        if block.count(anchor) != 1:
+            raise RuntimeError(f"Could not uniquely locate manual update diagnostic point: {marker}")
+        block = block.replace(anchor, addition + anchor, 1)
+
+    update_log = "Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualUpdateIfXHttp(Ljava/lang/String;)V"
+    version_log = "Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualVersionComparisonIfXHttp(II)V"
+    result_log = "Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualConfigResultIfXHttp(Ljava/lang/String;)V"
+    exception_log = "Lcom/dtunnel/xhttp/XHttpCheckUserConfig;->logManualExceptionTypeIfXHttp(Ljava/lang/Exception;)V"
+
+    insert_before(
+        "    invoke-virtual {v2, v3}, Lc5/d;->k(Ljava/lang/String;)I",
+        '    const-string v9, "SSH_XHTTP update diagnostic: manual refresh started; querying remote version"\n\n'
+        f"    invoke-static {{v9}}, {update_log}\n\n",
+        update_log,
+    )
+    insert_before(
+        "    if-lt v8, v5, :cond_1f",
+        f"    invoke-static {{v8, v5}}, {version_log}\n\n",
+        version_log,
+    )
+
+    no_update_anchor = (
+        "    if-lt v8, v5, :cond_1f\n\n"
+        "    .line 1280\n"
+        "    goto :goto_1d"
+    )
+    no_update_marker = "SSH_XHTTP update diagnostic: no newer app_config version"
+    if no_update_marker not in block:
+        if block.count(no_update_anchor) != 1:
+            raise RuntimeError("Could not uniquely locate the no-update branch")
+        block = block.replace(
+            no_update_anchor,
+            "    if-lt v8, v5, :cond_1f\n\n"
+            f'    const-string v9, "{no_update_marker}"\n\n'
+            f"    invoke-static {{v9}}, {update_log}\n\n"
+            "    .line 1280\n"
+            "    goto :goto_1d",
+            1,
+        )
+
+    insert_before(
+        "    invoke-virtual {v2, v3}, Lc5/d;->l(Ljava/lang/String;)Ljava/lang/String;",
+        '    const-string v9, "SSH_XHTTP update diagnostic: downloading app_config JSON"\n\n'
+        f"    invoke-static {{v9}}, {update_log}\n\n",
+        "SSH_XHTTP update diagnostic: downloading app_config JSON",
+    )
+
+    response_anchor = "    move-result-object v2\n\n    .line 1285"
+    response_call = f"    invoke-static {{v2}}, {result_log}"
+    if response_call not in block:
+        if block.count(response_anchor) != 1:
+            raise RuntimeError("Could not uniquely locate the app_config JSON fetch result")
+        block = block.replace(
+            response_anchor,
+            "    move-result-object v2\n\n" + response_call + "\n\n    .line 1285",
+            1,
+        )
+
+    persist_anchor = "    invoke-virtual {v7, v3, v2}, Lcom/tencent/mmkv/MMKV;->d(Ljava/lang/String;Ljava/lang/String;)V"
+    persist_marker = "SSH_XHTTP update diagnostic: app_config stored in MMKV"
+    if persist_marker not in block:
+        if block.count(persist_anchor) != 1:
+            raise RuntimeError("Could not uniquely locate app_config persistence")
+        block = block.replace(
+            persist_anchor,
+            persist_anchor
+            + "\n\n    const-string v9, \""
+            + persist_marker
+            + "\"\n\n"
+            + f"    invoke-static {{v9}}, {update_log}",
+            1,
+        )
+
+    event_anchor = "    invoke-virtual {v0, v1}, Landroidx/lifecycle/c0;->g(Ljava/lang/Object;)V"
+    event_marker = "SSH_XHTTP update diagnostic: app_config update event published"
+    if event_marker not in block:
+        if block.count(event_anchor) != 1:
+            raise RuntimeError("Could not uniquely locate the app_config update event")
+        block = block.replace(
+            event_anchor,
+            event_anchor
+            + "\n\n    const-string v9, \""
+            + event_marker
+            + "\"\n\n"
+            + f"    invoke-static {{v9}}, {update_log}",
+            1,
+        )
+
+    insert_before(
+        "    invoke-virtual {v0}, Ljava/lang/Throwable;->printStackTrace()V",
+        f"    invoke-static {{v0}}, {exception_log}\n\n",
+        exception_log,
+    )
+
+    updated_method = method[:block_start] + block + method[block_end:]
+    manual_update_path.write_text(text[:start] + updated_method + text[end:], encoding="utf-8")
+
+
 def _patch_launcher(launcher_path: Path) -> None:
     text = _required(launcher_path)
     start, end = _method(text, ".method public static start(Landroid/content/Context;Lg4/e;)V")
@@ -185,9 +297,10 @@ def _patch_bridge(bridge_path: Path) -> None:
 
 
 def patch_xhttp_panel_sync(base: Path) -> None:
-    """Patch only SSH_XHTTP Checkuser behavior; preserve the app's original routing."""
+    """Patch SSH_XHTTP Checkuser behavior and diagnostics; preserve original routing."""
     checkuser = base / "smali/t4/d.smali"
     update_handler = base / "smali/bc/d.smali"
+    manual_update = base / "smali/a5/a.smali"
     launcher = base / "smali_classes3/com/dtunnel/xhttp/XHttpLauncher.smali"
     bridge = base / "smali_classes3/com/dtunnel/xhttp/XHttpHostBridge.smali"
     helper = base / "smali_classes3/com/dtunnel/xhttp/XHttpCheckUserConfig.smali"
@@ -196,6 +309,7 @@ def patch_xhttp_panel_sync(base: Path) -> None:
     # required for the existing XHTTP upstream traffic path.
     _patch_checkuser(checkuser)
     _patch_config_update_handler(update_handler)
+    _patch_manual_update_diagnostics(manual_update)
     _patch_launcher(launcher)
     _patch_bridge(bridge)
     helper.parent.mkdir(parents=True, exist_ok=True)
