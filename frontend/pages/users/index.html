@@ -51,6 +51,7 @@
                       <th>Usuario</th>
                       <th>Email</th>
                       <th>Tipo</th>
+                      <th>Permissão</th>
                       <th>Acesso</th>
                       <th>Configs</th>
                       <th>Criado em</th>
@@ -59,7 +60,7 @@
                   </thead>
                   <tbody id="usersTable">
                     <tr>
-                      <td colspan="7" class="text-center">
+                      <td colspan="8" class="text-center">
                         <div class="spinner-border text-primary" role="status">
                           <span class="visually-hidden">Carregando...</span>
                         </div>
@@ -224,7 +225,12 @@
               ? Math.max(0, Math.ceil((expirationTimestamp - Date.now()) / (24 * 60 * 60 * 1000)))
               : null;
             const isExpired = remainingDays === 0 && Boolean(expirationDate);
-            const accessBadge = !expirationDate
+            const permissionBadge = user.is_approved
+              ? '<span class="badge bg-success"><i class="bi bi-check-circle"></i> Liberado</span>'
+              : '<span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pendente</span>';
+            const accessBadge = !user.is_approved
+              ? '<span class="badge bg-secondary">Aguardando aprovação</span>'
+              : !expirationDate
               ? '<span class="badge bg-success"><i class="bi bi-infinity"></i> Vitalício</span>'
               : remainingDays === null
                 ? '<span class="badge bg-secondary">Validade indisponível</span>'
@@ -244,10 +250,12 @@
                   : '<span class="badge bg-secondary"><i class="bi bi-person"></i> Usuario</span>'
                 }
               </td>
+              <td>${permissionBadge}</td>
               <td>${accessBadge}</td>
               <td><span class="badge bg-info">${user._count.AppConfig} configs</span></td>
               <td>${createdDate}</td>
               <td>
+                ${user.is_approved ? '' : `<button class="btn btn-sm btn-success me-1" onclick="approveUser('${user.id}')" title="Aprovar conta"><i class="bi bi-check-lg"></i> Aprovar</button>`}
                 <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditUser('${user.id}', '${user.username}', '${user.email}', ${user.is_admin}, ${expirationArg})">
                   <i class="bi bi-pencil"></i>
                 </button>
@@ -259,11 +267,11 @@
             tbody.appendChild(tr);
           });
         } else {
-          tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Nenhum usuario encontrado</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Nenhum usuario encontrado</td></tr>';
         }
       } catch (err) {
         console.error(err);
-        document.getElementById('usersTable').innerHTML = '<tr><td colspan="7" class="text-center text-danger">Erro ao carregar usuarios</td></tr>';
+        document.getElementById('usersTable').innerHTML = '<tr><td colspan="8" class="text-center text-danger">Erro ao carregar usuarios</td></tr>';
       }
     }
 
@@ -284,6 +292,38 @@
 
     document.getElementById('newAccessType').addEventListener('change', () => toggleAccessDuration('new'));
     document.getElementById('editAccessType').addEventListener('change', () => toggleAccessDuration('edit'));
+
+    window.approveUser = async function(id) {
+      const result = await Swal.fire({
+        title: 'Aprovar conta?',
+        text: 'A conta poderá entrar no painel e receberá 31 dias de acesso a partir da aprovação.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sim, aprovar',
+        cancelButtonText: 'Cancelar',
+      });
+      if (!result.isConfirmed) return;
+
+      try {
+        const response = await fetch('/users/' + encodeURIComponent(id), {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'csrf-token': csrfToken,
+          },
+          body: JSON.stringify({ is_approved: true }),
+        });
+        const data = await response.json();
+        if (response.ok) {
+          await Swal.fire({ icon: 'success', title: 'Aprovada', text: data.message || 'Conta liberada com sucesso.' });
+          loadUsers();
+        } else {
+          Swal.fire({ icon: 'error', title: 'Erro', text: data.error || 'Não foi possível aprovar a conta.' });
+        }
+      } catch (err) {
+        Swal.fire({ icon: 'error', title: 'Erro', text: 'Erro de conexão.' });
+      }
+    };
 
     // Criar usuario
     document.getElementById('btnCreateUser').addEventListener('click', async () => {

@@ -64,6 +64,7 @@ export default {
           username: username.toLowerCase(),
           password: passwordHash,
           is_admin,
+          is_approved: true,
         },
       })
     );

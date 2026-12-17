@@ -16,6 +16,7 @@ export default {
           username: true,
           email: true,
           is_admin: true,
+          is_approved: true,
           created_at: true,
           updated_at: true,
           _count: {

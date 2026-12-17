@@ -12,7 +12,7 @@ interface IJwtPayload {
 }
 
 export default class Authentication {
-  private static redirect(req: FastifyRequest, reply: FastifyReply, message?: string) {
+  private static redirect(req: FastifyRequest, reply: FastifyReply, message?: string, reason?: 'expired' | 'denied') {
     CookieManager.deleteCookiesLoggedIn(reply);
     const routesNotAuthorized = ['/login', '/register'];
     const route = routesNotAuthorized.find((route) => route === req.routeOptions.config.url);
@@ -25,8 +25,10 @@ export default class Authentication {
       });
     }
 
-    if (!route) {
-      return reply.redirect(message ? '/login?expired=1' : '/login');
+    if (message || !route) {
+      const destination =
+        reason === 'denied' ? '/login?denied=1' : reason === 'expired' ? '/login?expired=1' : '/login';
+      return reply.redirect(destination);
     }
   }
 
@@ -54,8 +56,21 @@ export default class Authentication {
       if (!user) {
         return Authentication.redirect(req, reply);
       }
+      if (!user.is_approved) {
+        return Authentication.redirect(
+          req,
+          reply,
+          'Acesso Negado 🚫. Sua conta aguarda a aprovação do administrador.',
+          'denied'
+        );
+      }
       if (!(await hasActiveUserAccess(id))) {
-        return Authentication.redirect(req, reply, 'Seu acesso ao painel expirou. Procure um administrador.');
+        return Authentication.redirect(
+          req,
+          reply,
+          'Seu acesso ao painel expirou. Procure um administrador.',
+          'expired'
+        );
       }
       req.user = user;
     }

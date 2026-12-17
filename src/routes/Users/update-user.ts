@@ -17,6 +17,7 @@ const updateUserSchema = z
     password: z.string().min(6).max(20).optional(),
     email: z.string().email().optional(),
     is_admin: z.boolean().optional(),
+    is_approved: z.boolean().optional(),
     username: z.string().min(6).max(20).optional(),
   })
   .merge(accessExpirationInputSchema);
@@ -36,6 +37,12 @@ export default {
       reply.status(404);
       reply.header('csrf-token', req.csrfProtection.generateCsrf());
       throw new Error('Usuario nao encontrado');
+    }
+
+    if (data.is_approved === false && req.user.id === userId) {
+      reply.status(403);
+      reply.header('csrf-token', req.csrfProtection.generateCsrf());
+      throw new Error('Você não pode remover sua própria permissão de acesso.');
     }
 
     // Se tentar mudar username, verificar se ja existe
@@ -72,9 +79,21 @@ export default {
     if (normalizedEmail) updateData.email = normalizedEmail;
     if (data.username) updateData.username = data.username.toLowerCase();
     if (data.is_admin !== undefined) updateData.is_admin = data.is_admin;
+    if (data.is_approved !== undefined) updateData.is_approved = data.is_approved;
 
+    const approvingPendingUser = data.is_approved === true && !user.is_approved;
     const access_expires_at =
-      data.access_type !== undefined ? calculateAccessExpiration(data) : await getUserAccessExpiration(userId);
+      data.access_type !== undefined
+        ? calculateAccessExpiration(data)
+        : approvingPendingUser
+        ? calculateAccessExpiration({ access_type: 'duration', access_duration: 31, access_unit: 'days' })
+        : await getUserAccessExpiration(userId);
+
+    if (data.access_type !== undefined || approvingPendingUser) {
+      // Persist the access window before changing is_approved, so a storage failure
+      // cannot accidentally release a pending account with lifetime access.
+      await setUserAccessExpiration(userId, access_expires_at);
+    }
 
     const updated = Object.keys(updateData).length
       ? await SafeCallback(() =>
@@ -93,10 +112,6 @@ export default {
 
     if (!updated) {
       throw new Error('Nao foi possivel atualizar o usuario');
-    }
-
-    if (data.access_type !== undefined) {
-      await setUserAccessExpiration(userId, access_expires_at);
     }
 
     reply.send({

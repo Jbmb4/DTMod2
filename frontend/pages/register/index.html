@@ -362,11 +362,11 @@
 					return;
 				}
 
-				showAlertSuccess('Cadastro realizado com sucesso! Seu acesso é válido por 31 dias. Redirecionando...');
-				Elements.registerForm.reset();
-				setTimeout(() => {
-					window.location = '/login';
-				}, 1500);
+					showAlertSuccess(result.message || 'Cadastro realizado. Aguarde a aprovação do administrador para acessar o painel.');
+					Elements.registerForm.reset();
+					setTimeout(() => {
+						window.location = '/login?pending=1';
+					}, 2500);
 			} catch (error) {
 				console.error(error);
 				handleError(error?.message);

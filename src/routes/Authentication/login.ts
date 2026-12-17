@@ -36,6 +36,12 @@ export default {
       throw new Error('Usuário e/ou senha inválidos');
     }
 
+    if (!user.is_approved) {
+      reply.status(403);
+      reply.header('csrf-token', req.csrfProtection.generateCsrf());
+      throw new Error('Acesso Negado 🚫. Sua conta aguarda a aprovação do administrador.');
+    }
+
     if (!(await hasActiveUserAccess(user.id))) {
       reply.status(403);
       reply.header('csrf-token', req.csrfProtection.generateCsrf());
