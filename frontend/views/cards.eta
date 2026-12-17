@@ -1,12 +1,4 @@
 <div class="main-content-container container-fluid px-4 dashboard-home">
-  <section class="dashboard-banner" aria-label="Banner do painel">
-    <img
-      src="/static/img/dashboard-banner-20261217.jpg?v=20261217-banner-1"
-      alt="Escudo metálico com a letra A, cercado por luzes roxas"
-      fetchpriority="high"
-    >
-  </section>
-
   <% if (it.collaboratorEnabled) { %>
   <div class="row">
     <div class="col-12 mb-3">
