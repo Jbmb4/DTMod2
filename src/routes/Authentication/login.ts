@@ -6,6 +6,7 @@ import CookieManager from '../../utils/cookie-manager';
 import csrfProtection from '../../middlewares/csrf-protection';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import { hasActiveUserAccess } from '../../utils/user-access';
+import { isPendingUserApproval } from '../../utils/user-approval';
 
 const loginSchema = z.object({
   email: z.string().trim().email(),
@@ -36,7 +37,7 @@ export default {
       throw new Error('Usuário e/ou senha inválidos');
     }
 
-    if (!user.is_approved) {
+    if (isPendingUserApproval(user.access_expires_at)) {
       reply.status(403);
       reply.header('csrf-token', req.csrfProtection.generateCsrf());
       throw new Error('Acesso Negado 🚫. Sua conta aguarda a aprovação do administrador.');

@@ -76,3 +76,43 @@ git -C "$PANEL_DIR" show 'stash@{0}^3:conflict.txt' | grep -q 'local conflicting
 grep -q '^restart DTunnel --update-env$' "$PM2_LOG"
 grep -q '^build$' "$PNPM_LOG"
 printf 'Atualizador: fast-forward, stash seletivo de conflitos, APK local preservada e reinício verificados.\n'
+
+# Recovery case: option 9 previously advanced HEAD, then stopped on P3005.
+# The next published update restores the Prisma schema to the exact parent state
+# and adds no migration, so it must build/restart without trying migrate deploy.
+RECOVERY_REMOTE="$TMP_DIR/recovery-remote.git"
+RECOVERY_SEED="$TMP_DIR/recovery-seed"
+RECOVERY_PANEL="$TMP_DIR/recovery-panel"
+git init --quiet --bare --initial-branch=main "$RECOVERY_REMOTE"
+git init --quiet --initial-branch=main "$RECOVERY_SEED"
+git -C "$RECOVERY_SEED" config user.name "Updater Recovery Test"
+git -C "$RECOVERY_SEED" config user.email "updater-recovery@example.invalid"
+mkdir -p "$RECOVERY_SEED/prisma/migrations/20261217190000_add_user_admin_approval"
+printf 'model User { id String }\n' > "$RECOVERY_SEED/prisma/schema.prisma"
+printf 'historical migration\n' > "$RECOVERY_SEED/prisma/migrations/20261217190000_add_user_admin_approval/migration.sql"
+git -C "$RECOVERY_SEED" add prisma
+git -C "$RECOVERY_SEED" commit --quiet -m "known parent schema"
+printf 'model User { id String; is_approved Boolean }\n' > "$RECOVERY_SEED/prisma/schema.prisma"
+git -C "$RECOVERY_SEED" add prisma/schema.prisma
+git -C "$RECOVERY_SEED" commit --quiet -m "interrupted approval update"
+git -C "$RECOVERY_SEED" remote add origin "$RECOVERY_REMOTE"
+git -C "$RECOVERY_SEED" push --quiet -u origin main
+git clone --quiet "$RECOVERY_REMOTE" "$RECOVERY_PANEL"
+git -C "$RECOVERY_PANEL" remote set-url origin git@github.com:Jbmb4/DTMod2.git
+printf 'model User { id String }\n' > "$RECOVERY_SEED/prisma/schema.prisma"
+git -C "$RECOVERY_SEED" add prisma/schema.prisma
+git -C "$RECOVERY_SEED" commit --quiet -m "recover interrupted update"
+git -C "$RECOVERY_SEED" push --quiet origin main
+: > "$PNPM_LOG"
+: > "$PM2_LOG"
+printf 's\n' | env \
+    DTMOD_INSTALL_DIR="$RECOVERY_PANEL" \
+    FAKE_REMOTE="$RECOVERY_REMOTE" \
+    PM2_BIN="$BIN_DIR/pm2" \
+    HOME="$HOME_DIR" \
+    bash "$ROOT_DIR/scripts/update_panel.sh"
+[[ "$(git -C "$RECOVERY_PANEL" rev-parse HEAD)" == "$(git -C "$RECOVERY_REMOTE" rev-parse refs/heads/main)" ]]
+! grep -q 'migrate deploy' "$PNPM_LOG"
+grep -q '^build$' "$PNPM_LOG"
+grep -q '^restart DTunnel --update-env$' "$PM2_LOG"
+printf 'Atualizador: recuperação do schema pós-P3005 sem baseline/reset/migrate deploy verificada.\n'

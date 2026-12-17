@@ -7,6 +7,7 @@ import csrfProtection from '../../middlewares/csrf-protection';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import { accessExpirationInputSchema, calculateAccessExpiration } from '../../utils/access-expiration';
 import { getUserAccessExpiration, setUserAccessExpiration } from '../../utils/user-access';
+import { isPendingUserApproval, PENDING_APPROVAL_EXPIRATION } from '../../utils/user-approval';
 
 const paramsSchema = z.object({
   id: z.string(),
@@ -79,19 +80,19 @@ export default {
     if (normalizedEmail) updateData.email = normalizedEmail;
     if (data.username) updateData.username = data.username.toLowerCase();
     if (data.is_admin !== undefined) updateData.is_admin = data.is_admin;
-    if (data.is_approved !== undefined) updateData.is_approved = data.is_approved;
-
-    const approvingPendingUser = data.is_approved === true && !user.is_approved;
+    const pendingApproval = isPendingUserApproval(user.access_expires_at);
+    const approvingPendingUser = data.is_approved === true && pendingApproval;
+    const denyingAccess = data.is_approved === false;
     const access_expires_at =
       data.access_type !== undefined
         ? calculateAccessExpiration(data)
         : approvingPendingUser
         ? calculateAccessExpiration({ access_type: 'duration', access_duration: 31, access_unit: 'days' })
+        : denyingAccess
+        ? PENDING_APPROVAL_EXPIRATION
         : await getUserAccessExpiration(userId);
 
-    if (data.access_type !== undefined || approvingPendingUser) {
-      // Persist the access window before changing is_approved, so a storage failure
-      // cannot accidentally release a pending account with lifetime access.
+    if (data.access_type !== undefined || approvingPendingUser || denyingAccess) {
       await setUserAccessExpiration(userId, access_expires_at);
     }
 
@@ -117,7 +118,11 @@ export default {
     reply.send({
       status: 200,
       message: 'Usuario atualizado com sucesso',
-      user: { ...updated, access_expires_at },
+      user: {
+        ...updated,
+        access_expires_at,
+        is_approved: !isPendingUserApproval(access_expires_at),
+      },
     });
   },
 } as RouteOptions;

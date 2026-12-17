@@ -5,6 +5,7 @@ import { JsonWebTokenError } from 'jsonwebtoken';
 import SafeCallback from '../utils/safe-callback';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { hasActiveUserAccess } from '../utils/user-access';
+import { isPendingUserApproval } from '../utils/user-approval';
 
 interface IJwtPayload {
   id: string;
@@ -56,7 +57,7 @@ export default class Authentication {
       if (!user) {
         return Authentication.redirect(req, reply);
       }
-      if (!user.is_approved) {
+      if (isPendingUserApproval(user.access_expires_at)) {
         return Authentication.redirect(
           req,
           reply,

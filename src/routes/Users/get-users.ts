@@ -3,6 +3,7 @@ import SafeCallback from '../../utils/safe-callback';
 import AdminAuthentication from '../../middlewares/admin-auth';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import { getUsersAccessExpirations } from '../../utils/user-access';
+import { isPendingUserApproval } from '../../utils/user-approval';
 
 export default {
   url: '/users_list',
@@ -16,7 +17,6 @@ export default {
           username: true,
           email: true,
           is_admin: true,
-          is_approved: true,
           created_at: true,
           updated_at: true,
           _count: {
@@ -36,6 +36,7 @@ export default {
     const usersWithAccess = (users || []).map((user) => ({
       ...user,
       access_expires_at: expirationByUserId.get(user.id) ?? null,
+      is_approved: !isPendingUserApproval(expirationByUserId.get(user.id)),
     }));
 
     reply.send({ status: 200, users: usersWithAccess });

@@ -193,7 +193,15 @@ if [[ -n "$changed_migrations" ]]; then
         fail "As migrations SQL falharam. Nenhum baseline/reset foi aplicado; o código novo foi mantido. Revise o schema, faça backup e confira $backup_archive."
     fi
 elif [[ -n "$schema_changed" ]]; then
-    fail "prisma/schema.prisma mudou sem migration.sql correspondente. Nenhuma alteração de banco foi tentada; crie/revise a migration antes de atualizar."
+    previous_schema="$(mktemp "${TMPDIR:-/tmp}/dtmod-previous-schema.XXXXXX")"
+    if git -C "$PANEL_DIR" show "${old_commit}^:prisma/schema.prisma" > "$previous_schema" 2>/dev/null \
+        && cmp -s "$previous_schema" "$PANEL_DIR/prisma/schema.prisma"; then
+        rm -f "$previous_schema"
+        say "Schema voltou exatamente à definição do commit anterior; nenhuma alteração de banco/migration é necessária."
+    else
+        rm -f "$previous_schema"
+        fail "prisma/schema.prisma mudou sem migration.sql correspondente. Nenhuma alteração de banco foi tentada; revise a migration antes de atualizar."
+    fi
 else
     say "Nenhuma migration SQL/schema mudou neste update; ignorando migrate deploy (sem alteração no banco)."
 fi

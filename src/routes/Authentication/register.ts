@@ -5,6 +5,7 @@ import SafeCallback from '../../utils/safe-callback';
 import AppTextDefault from '../DTunnel/AppText/defaults';
 import csrfProtection from '../../middlewares/csrf-protection';
 import { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
+import { PENDING_APPROVAL_EXPIRATION } from '../../utils/user-approval';
 
 const registerSchema = z.object({
   username: z.string().min(6).max(20),
@@ -48,16 +49,22 @@ export default {
 
     const passwordHash = BCrypt.hash(password);
 
-    const user = await SafeCallback(() =>
-      prisma.user.create({
+    let user;
+    try {
+      user = await prisma.user.create({
         data: {
           email: normalizedEmail,
           username,
           password: passwordHash,
-          is_approved: false,
+          access_expires_at: PENDING_APPROVAL_EXPIRATION,
         },
-      })
-    );
+      });
+    } catch (error) {
+      req.log.error({ err: error }, 'Failed to create pending registration');
+      reply.status(500);
+      reply.header('csrf-token', req.csrfProtection.generateCsrf());
+      throw new Error('Não foi possível criar usuário. Verifique os dados e tente novamente.');
+    }
 
     if (!user) {
       throw new Error('Não foi possível criar usuário');
