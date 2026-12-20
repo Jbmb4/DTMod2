@@ -17,16 +17,17 @@ Preencha os campos assim:
 | `KEY` | Conteúdo completo de `server.pub` |
 | `IP do servidor DNS / resolvedor` | IP público da VPS (recomendado para o primeiro teste) ou um resolvedor que alcance o domínio delegado |
 | `Domínio delegado DNSTT` | Somente o domínio NS delegado para a VPS, por exemplo `ns.exemplo.com`; não coloque o IP aqui nem inclua `https://` |
+| Servidor / porta SSH do perfil (internos no modo DNSTT) | `127.0.0.1:2222` — listener local aberto pelo cliente DNSTT da APK |
 | Usuário / senha SSH | Credenciais válidas no SSH encaminhado pelo DNSTT |
 
-No VPS, o serviço Rag deve encaminhar para o SSH local, normalmente `127.0.0.1:22`; isso é configuração do servidor, não um campo do perfil no painel. Use o tipo DNSTT `UDP` e concorrência `4`, conforme o mapeamento documentado pelo Rag para a APK AZNET_PRO_Z7. Não confunda o campo de IP do resolvedor com o campo do domínio: o cliente envia o endpoint UDP e o domínio/key como argumentos separados.
+Há duas portas distintas: o perfil do cliente AZPRO deve conectar ao listener DNSTT local em `127.0.0.1:2222`; no VPS, o serviço Rag recebe DNSTT em UDP/53 e encaminha para o SSH local do servidor, normalmente `127.0.0.1:22`. Não troque esses destinos. O modo `SSH_DNSTT` do painel grava automaticamente `127.0.0.1:2222` como servidor/porta SSH do perfil; perfis antigos devem ser abertos e salvos novamente após atualizar o painel e depois recarregados no aplicativo. Use o tipo DNSTT `UDP` e concorrência `4`, conforme o mapeamento documentado pelo Rag para a APK AZNET_PRO_Z7. Não confunda o campo de IP do resolvedor com o campo do domínio: o cliente envia o endpoint UDP e o domínio/key como argumentos separados.
 
 ## Diagnóstico básico
 
 1. Confirme que o serviço `slowdns.service` está ativo e ouvindo em UDP/53 no VPS.
 2. Confirme que o domínio está delegado para esse VPS e que a chave no perfil corresponde ao `server.pub` atual.
 3. Teste primeiro com o IP público da VPS no campo **IP do servidor DNS / resolvedor** e o domínio delegado no campo **Domínio delegado DNSTT**.
-4. Confira se o SSH local responde no destino configurado (`127.0.0.1:22`, salvo configuração diferente).
+4. Separe o diagnóstico do cliente e do servidor: o APK deve alcançar `127.0.0.1:2222` localmente; no VPS, Rag deve conseguir conectar ao SSH em `127.0.0.1:22`.
 5. Se o túnel ainda falhar, reúna o log de conexão do aplicativo, os valores dos campos sem a chave privada e o estado/log do serviço no VPS. Nunca compartilhe `server.key`; compartilhe somente a chave pública se necessário.
 
 Use o túnel apenas em servidores, redes e domínios que você administra ou para os quais tem autorização.

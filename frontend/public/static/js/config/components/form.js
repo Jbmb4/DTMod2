@@ -270,10 +270,10 @@ class ConfigFormSshBtun extends ConfigFormSshHcr {
 class ConfigFormSshDnstt extends ConfigForm {
   constructor(config, categories) {
     super(config, categories);
-    this.server = new ConfigServer('0.0.0.0');
-    this.serverPort = new ConfigPort(
-      this.normalizePort(config?.server?.port) || 2222
-    );
+    // DNSTT opens the client-side SSH forward on loopback:2222.
+    // The SSH client must connect to that local listener, not 0.0.0.0 or the public server.
+    this.server = new ConfigServer('127.0.0.1');
+    this.serverPort = new ConfigPort(2222);
     this.dnsttKey = new ConfigDnsttKey(config?.dnstt_key || '');
     this.dnsttNameServer = new ConfigDnsttNameServer(
       config?.dnstt_name_server || ''
@@ -286,20 +286,6 @@ class ConfigFormSshDnstt extends ConfigForm {
     this.udpPort = new ConfigUdpPort(config.udp_ports || 7300);
 
     this.server._element.disabled = true;
-  }
-
-  normalizePort(port) {
-    const defaultPort = 2222;
-
-    if (!port || isNaN(port)) {
-      return defaultPort;
-    }
-
-    if (port < 1024) {
-      return defaultPort;
-    }
-
-    return port;
   }
 
   toConfig() {
