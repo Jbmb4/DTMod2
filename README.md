@@ -21,6 +21,10 @@
 - [x] Adicionado runtime integrado para `SSH_XHTTP`, com validação de base APK e geração assinada
 - [x] Gerenciamento de backup com envio automático ao Telegram a cada 2 horas
 
+## SSH_DNSTT (SLOW DNS)
+
+A base APK já inclui o cliente DNSTT (`libdnstt.so`) e o modo `SSH_DNSTT`. Para configurar o servidor DNSTT do Rag e preencher corretamente o perfil no painel, consulte [docs/SLOW_DNS.md](docs/SLOW_DNS.md).
+
 ## SSH_XHTTP
 
 O modo `SSH_XHTTP` agora é encaminhado para um runtime XHTTP real dentro da APK base, eliminando a falha `Invalid mode: SSH_XHTTP`. Os campos obrigatórios e o mapeamento de compatibilidade estão documentados em [docs/XHTTP.md](docs/XHTTP.md). A integração incorpora código de terceiros sob GPLv3; consulte [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e [LICENSES/GPL-3.0.txt](LICENSES/GPL-3.0.txt) antes de redistribuir a APK.

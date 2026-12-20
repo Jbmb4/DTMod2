@@ -607,13 +607,13 @@ export class ConfigDnsttNameServer extends TextFiled {
   constructor(names) {
     super();
     this._element.value = names;
-    this._label.innerText = 'Nome do servidor';
-    this._element.placeholder = 'Ex: ns.exemple.com';
+    this._label.innerText = 'IP do servidor DNS / resolvedor';
+    this._element.placeholder = 'Ex.: IP público da VPS';
   }
 
   validate() {
     if (!this.getValue()) {
-      throw new Error('Defina um NOME DO SERVIDOR para configuração');
+      throw new Error('Defina o IP do servidor DNS ou resolvedor');
     }
   }
 }
@@ -622,13 +622,13 @@ export class ConfigDnsttServer extends TextFiled {
   constructor(dns) {
     super();
     this._element.value = dns;
-    this._label.innerText = 'DNS do servidor';
-    this._element.placeholder = 'Ex: 8.8.8.8';
+    this._label.innerText = 'Domínio delegado DNSTT';
+    this._element.placeholder = 'Ex.: ns.exemplo.com';
   }
 
   validate() {
     if (!this.getValue()) {
-      throw new Error('Defina um DNS DO SERVIDOR para configuração');
+      throw new Error('Defina o domínio delegado DNSTT');
     }
   }
 }
